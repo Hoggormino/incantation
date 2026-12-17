@@ -2,10 +2,9 @@ package com.niko.voicespells.client;
 
 import com.niko.voicespells.spells.SpellIndex;
 import com.niko.voicespells.spells.SpellInfo;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -21,7 +20,7 @@ import java.util.Locale;
  * copy its id to the clipboard so it can be pasted straight into {@code customPhrases} /
  * {@code blockedSpells}.
  *
- * All text is rendered through vanilla widgets (StringWidget for the title/footer, a custom
+ * All text is rendered through vanilla widgets (Theme.Label for the title/footer, a custom
  * AbstractWidget for the scrollable list). Hand-drawn {@code g.drawString} text in this
  * environment was being dimmed by something between the pre-widget draws and the widget pass;
  * widget-pass text isn't, so everything that must be legible is a widget.
@@ -83,7 +82,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
         px = (width - panelW) / 2;
         py = 46;
 
-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
+        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
         addRenderableWidget(titleW);
@@ -200,7 +199,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
 
     private void openAliasEditor() {
         if (selectedId.isEmpty() || minecraft == null) return;
-        minecraft.setScreen(new AddAliasScreen(this, selectedId));
+        minecraft.setScreenAndShow(new AddAliasScreen(this, selectedId));
     }
 
     private Component footerText() {
@@ -254,27 +253,18 @@ public final class VoiceSpellsSpellListScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Midnight scrim + panel + gradient header band BEFORE widgets.
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
         tooltipId = null;
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
-        // Tooltip last, and raised in Z so its background lands above the rows' text rather
-        // than beneath it. 400 is the offset vanilla uses for its own tooltips.
         if (tooltipId != null && list != null) {
-            g.pose().pushPose();
-            g.pose().translate(0.0F, 0.0F, 400.0F);
+            g.nextStratum();
             list.drawSpellTooltip(g, tooltipId, tooltipX, tooltipY);
-            g.pose().popPose();
         }
     }
 
@@ -284,7 +274,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
 
     /**
      * Custom footer widget — recomputes the message every frame and draws it inside the widget
-     * pass (so its text isn't dimmed). Avoids StringWidget's apparent ghosting on rapid
+     * pass (so its text isn't dimmed). Avoids Theme.Label's apparent ghosting on rapid
      * message changes (e.g. when transitioning "Copied: id" → "Selected: id" → "N spells").
      */
     private final class FooterWidget extends AbstractWidget {
@@ -292,14 +282,14 @@ public final class VoiceSpellsSpellListScreen extends Screen {
             super(x, y, w, h, Component.empty());
         }
         @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
             Component msg = footerText();
             // Truncate to fit if a long selected-id pushes the text past the panel width.
             String text = msg.getString();
             if (font.width(text) > getWidth()) {
                 text = font.plainSubstrByWidth(text, getWidth() - font.width("…")) + "…";
             }
-            g.drawString(font, text, getX(), getY(), Theme.C_MUTED, !Theme.lightSurface());
+            g.text(font, text, getX(), getY(), Theme.C_MUTED, !Theme.lightSurface());
         }
         @Override
         protected void updateWidgetNarration(NarrationElementOutput n) {}
@@ -319,12 +309,14 @@ public final class VoiceSpellsSpellListScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+            int mouseX = g.mouseX();
+            int mouseY = g.mouseY();
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             Theme.well(g, x, y, w, h);
 
             if (filtered.isEmpty()) {
-                g.drawString(font, Component.translatable("voicespells.spelllist.empty"),
+                g.text(font, Component.translatable("voicespells.spelllist.empty"),
                     x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
                 return;
             }
@@ -365,10 +357,10 @@ public final class VoiceSpellsSpellListScreen extends Screen {
                 String id = r.id();
                 int idW = font.width(id);
                 int textColor = Theme.C_TEXT;   // hover and selection are carried by the row, not the text
-                g.drawString(font, Component.literal(id), x + 6, ry + 2, textColor, !Theme.lightSurface());
+                g.text(font, Component.literal(id), x + 6, ry + 2, textColor, !Theme.lightSurface());
                 int avail = (contentRight - x) - idW - 14;
                 if (avail > 30) {
-                    g.drawString(font, Component.literal(trim(r.phrases(), avail)),
+                    g.text(font, Component.literal(trim(r.phrases(), avail)),
                         x + idW + 12, ry + 2, Theme.C_MUTED, !Theme.lightSurface());
                 }
             }
@@ -393,7 +385,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
         /** Neon tooltip card for the hovered row: spell name in accent, school + mana + cast
          *  time in muted, then phrases ("say X") and the spell id. Positioned to stay
          *  on-screen relative to the cursor. */
-        void drawSpellTooltip(GuiGraphics g, String spellId, int mouseX, int mouseY) {
+        void drawSpellTooltip(GuiGraphicsExtractor g, String spellId, int mouseX, int mouseY) {
             SpellInfo info = SpellInfo.of(spellId);
             // displayName(), not name: the first is Iron's Spells' translation key resolved in
             // the player's own language, the second is the English fallback.
@@ -475,7 +467,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
                 else                                        style = net.minecraft.ChatFormatting.GRAY;
                 lines.add(Component.literal(body.get(i)).withStyle(style));
             }
-            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+            g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
         }
 
         private String prettifyId(String spellId) {
@@ -515,7 +507,9 @@ public final class VoiceSpellsSpellListScreen extends Screen {
         }
 
         @Override
-        public void onClick(double mx, double my) {
+        public void onClick(net.minecraft.client.input.MouseButtonEvent event, boolean isDoubleClick) {
+            double mx = event.x();
+            double my = event.y();
             // Ignore clicks in the scrollbar gutter (rightmost ~8px).
             if (mx > getX() + getWidth() - 8) return;
             // Only rows that were actually DRAWN are clickable. The well is rarely an exact

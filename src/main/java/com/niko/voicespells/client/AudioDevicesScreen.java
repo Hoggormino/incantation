@@ -2,8 +2,7 @@ package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpellsConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -122,7 +121,7 @@ public final class AudioDevicesScreen extends Screen {
         // rebuildWidgets() re-entering init() cannot stack claims.
         VoiceController.setDiagnosticCapture(micHoldOwner, true);
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -248,7 +247,7 @@ public final class AudioDevicesScreen extends Screen {
                 // not silently disable the mod's entire gating model.
                 Minecraft mc = Minecraft.getInstance();
                 mc.execute(() -> {
-                    if (closed || mc.screen != AudioDevicesScreen.this) {
+                    if (closed || mc.gui.screen() != AudioDevicesScreen.this) {
                         VoiceController.setDiagnosticCapture(micHoldOwner, false);
                         VoiceController.syncCapture();
                         return;
@@ -309,9 +308,11 @@ public final class AudioDevicesScreen extends Screen {
     // -------------------------------------------------------------------------------------
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
-        if (button != 0 || scanning) return false;
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        double mx = event.x();
+        double my = event.y();
+        if (event.button() != 0 || scanning) return false;
         if (mx < listX || mx > listX + listW || my < listY || my > listY + listH) return false;
 
         // Only rows that were actually DRAWN are clickable. listH is rarely an exact multiple of
@@ -339,7 +340,7 @@ public final class AudioDevicesScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getSoundManager() != null) {
             mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance
-                .forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                .forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
         }
     }
 
@@ -360,7 +361,7 @@ public final class AudioDevicesScreen extends Screen {
     public void onClose() {
         closed = true;
         VoiceController.setDiagnosticCapture(micHoldOwner, false);
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
@@ -375,10 +376,13 @@ public final class AudioDevicesScreen extends Screen {
     // -------------------------------------------------------------------------------------
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX = g.mouseX();
+        int mouseY = g.mouseY();
+        float partial = g.partialTicks();
         Theme.ground(this, g, mouseX, mouseY, partial);
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
         // Recessed list well, the way a vanilla container inventory is recessed.
@@ -458,7 +462,7 @@ public final class AudioDevicesScreen extends Screen {
     }
 
     /** The bottom row: either the scan progress, the silence warning, or a live level bar. */
-    private void renderMeter(GuiGraphics g, int y) {
+    private void renderMeter(GuiGraphicsExtractor g, int y) {
         int barX = listX;
         int barW = listW - 116;
         int barH = 8;

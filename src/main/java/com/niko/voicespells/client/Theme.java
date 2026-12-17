@@ -1,6 +1,8 @@
 package com.niko.voicespells.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 
 /**
  * Shared visual language for VoiceSpells screens.
@@ -299,12 +301,12 @@ public final class Theme {
      * 1.21.1 takes (graphics, mouseX, mouseY, partialTick); 1.20.1 takes just (graphics).
      * Verified with javap against neoforge-21.1.219-merged and forge-1.20.1-47.4.10-merged.
      */
-    private static void background(net.minecraft.client.gui.screens.Screen screen, GuiGraphics g,
+    private static void background(net.minecraft.client.gui.screens.Screen screen, GuiGraphicsExtractor g,
                                   int mouseX, int mouseY, float partialTick) {
 //? if forge {
 /*        screen.renderBackground(g);
 *///?} else {
-        screen.renderBackground(g, mouseX, mouseY, partialTick);
+        screen.extractBackground(g);
 //?}
     }
 
@@ -325,7 +327,7 @@ public final class Theme {
      * shows a soft one. That is where every vanilla 1.20.1 options screen already sits, because
      * on that loader this is now exactly vanilla's own backdrop and nothing else.
      */
-    public static void ground(net.minecraft.client.gui.screens.Screen screen, GuiGraphics g,
+    public static void ground(net.minecraft.client.gui.screens.Screen screen, GuiGraphicsExtractor g,
                               int mouseX, int mouseY, float partialTick) {
         background(screen, g, mouseX, mouseY, partialTick);
 //? if forge {
@@ -361,17 +363,16 @@ public final class Theme {
      * <p>1.20.1 ships no translucent GUI texture at all - its list ground is the OPAQUE dirt of
      * options_background.png, which over an in-world screen is worse than the fill at night.
      */
-    public static void well(GuiGraphics g, int x, int y, int w, int h) {
+    public static void well(GuiGraphicsExtractor g, int x, int y, int w, int h) {
 //? if forge {
 /*        g.fill(x, y, x + w, y + h, C_INSET);
 *///?} else {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        g.blit(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+        g.blit(GuiPipeline.TEXTURED,
+            Identifier.withDefaultNamespace(
                 net.minecraft.client.Minecraft.getInstance().level == null
                     ? "textures/gui/menu_list_background.png"
                     : "textures/gui/inworld_menu_list_background.png"),
             x, y, 0.0F, 0.0F, w, h, 32, 32);
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
 //?}
     }
 
@@ -393,9 +394,9 @@ public final class Theme {
     }
 
     /** Draw text with the shadow convention the current surface calls for. */
-    public static void text(GuiGraphics g, net.minecraft.client.gui.Font font, String s,
+    public static void text(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, String s,
                             int x, int y, int color) {
-        g.drawString(font, s, x, y, color, !lightSurface());
+        g.text(font, s, x, y, color, !lightSurface());
     }
 
     /** Centred, shadowed — vanilla's own title treatment. */
@@ -411,7 +412,7 @@ public final class Theme {
      * <p>{@code focused} picks vanilla's own two colours - white when the list has keyboard
      * focus, grey when it does not.
      */
-    public static void rowSelection(GuiGraphics g, int x, int y, int w, int h, boolean focused) {
+    public static void rowSelection(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focused) {
         g.fill(x, y, x + w, y + h, focused ? 0xFFFFFFFF : 0xFF808080);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF000000);
     }
@@ -426,7 +427,7 @@ public final class Theme {
      * spell list held the last instance of it. An outline reads the same on any ground, and leaving the
      * interior alone keeps hover and selection distinguishable.
      */
-    public static void rowHover(GuiGraphics g, int x, int y, int w, int h) {
+    public static void rowHover(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) return;
         g.fill(x, y, x + w, y + 1, 0xFF808080);
         g.fill(x, y + h - 1, x + w, y + h, 0xFF808080);
@@ -452,7 +453,7 @@ public final class Theme {
      * the config screen's tabs crashed the game on Forge. Below the size where every border
      * survives the clamp, fill instead.
      */
-    public static void rowFace(GuiGraphics g, int x, int y, int w, int h) {
+    public static void rowFace(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) return;
         if (w < 8 || h < 8) {           // borders would clamp toward zero; see the note above
             g.fill(x, y, x + w, y + h, C_INSET);
@@ -464,10 +465,8 @@ public final class Theme {
         g.blitNineSliced(new net.minecraft.resources.ResourceLocation("textures/gui/widgets.png"),
             x, y, w, h, 20, 4, 200, 20, 0, 46);
 *///?} else {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
             "widget/button_disabled"), x, y, w, h);
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
 //?}
     }
 
@@ -483,7 +482,7 @@ public final class Theme {
      * mostly transparent so it merges into the panel beneath it. That merge is the whole idiom -
      * their nine-slice border is {@code bottom: 0} precisely so the bottom edge is open.
      */
-    public static void tab(GuiGraphics g, int x, int y, int w, int h,
+    public static void tab(GuiGraphicsExtractor g, int x, int y, int w, int h,
                            boolean selected, boolean hovered) {
         if (w <= 0 || h <= 0) return;   // nothing to draw, and a zero dimension is a divisor below
 //? if forge {
@@ -508,12 +507,10 @@ public final class Theme {
         g.blitNineSliced(new net.minecraft.resources.ResourceLocation("textures/gui/tab_button.png"),
             x, y, w, h, 2, 2, 2, 1, 130, 24, 0, row * 24);
 *///?} else {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
             selected ? (hovered ? "widget/tab_selected_highlighted" : "widget/tab_selected")
                      : (hovered ? "widget/tab_highlighted"          : "widget/tab")),
             x, y, w, h);
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
 //?}
     }
 
@@ -533,13 +530,13 @@ public final class Theme {
      * <p>Fully opaque, so this is the most blur-proof element in the mod - and it was the
      * flimsiest. It appears only when the list overflows, matching vanilla's scrollbarVisible().
      */
-    public static void listScrollbar(GuiGraphics g, int x, int y, int h,
+    public static void listScrollbar(GuiGraphicsExtractor g, int x, int y, int h,
                                      int total, int visible, int scroll) {
         if (total <= visible) return;
         int thumbH = Math.max(8, Math.min(h, h * visible / total));
         // Vanilla clamps the thumb to 32..h-8. Guarded on h, because a list can be one row tall
         // here and that clamp would then invert.
-        if (h >= 40) thumbH = net.minecraft.util.Mth.clamp(thumbH, 32, h - 8);
+        if (h >= 40) thumbH = Math.clamp(thumbH, 32, h - 8);
         int maxScroll = total - visible;
         int thumbY = y + (h - thumbH) * Math.min(scroll, maxScroll) / Math.max(1, maxScroll);
 //? if forge {
@@ -547,12 +544,43 @@ public final class Theme {
         g.fill(x, thumbY, x + 6, thumbY + thumbH,     0xFF808080);
         g.fill(x, thumbY, x + 5, thumbY + thumbH - 1, 0xFFC0C0C0);
 *///?} else {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
             "widget/scroller_background"), x, y, 6, h);
-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
             "widget/scroller"), x, thumbY, 6, thumbH);
-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
 //?}
+    }
+
+    public static final class Label extends net.minecraft.client.gui.components.AbstractStringWidget {
+        private int color = 0xFFFFFFFF;
+        private net.minecraft.client.gui.TextAlignment alignment = net.minecraft.client.gui.TextAlignment.CENTER;
+
+        public Label(int x, int y, int w, int h, net.minecraft.network.chat.Component message, net.minecraft.client.gui.Font font) {
+            super(x, y, w, h, message, font);
+        }
+
+        public Label setColor(int color) {
+            this.color = color;
+            return this;
+        }
+
+        public Label alignLeft() {
+            this.alignment = net.minecraft.client.gui.TextAlignment.LEFT;
+            return this;
+        }
+
+        public Label alignCenter() {
+            this.alignment = net.minecraft.client.gui.TextAlignment.CENTER;
+            return this;
+        }
+
+        @Override
+        public void visitLines(net.minecraft.client.gui.ActiveTextCollector collector) {
+            int anchorX = alignment == net.minecraft.client.gui.TextAlignment.CENTER
+                ? getX() + getWidth() / 2
+                : getX();
+            int y = getY() + Math.max(0, (getHeight() - 8) / 2);
+            collector.accept(alignment, anchorX, y, getMessage().copy().withColor(color));
+        }
     }
 }

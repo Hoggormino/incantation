@@ -1,8 +1,7 @@
 package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpellsConfig;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -24,7 +23,7 @@ public final class ConfigMoreScreen extends Screen {
     private static final String PROFILE_HEADER = "voicespells-profile:1";
 
     private final Screen parent;
-    private StringWidget statusLabel;
+    private Theme.Label statusLabel;
     private NeonButton calibBtn;
     private long statusFlashUntil = 0L;
     /** Until when the calibrate button shows the resulting threshold instead of its label. */
@@ -64,7 +63,7 @@ public final class ConfigMoreScreen extends Screen {
         py = 42;
         footerY = height - 40;
 
-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
+        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
         addRenderableWidget(titleW);
@@ -93,26 +92,26 @@ public final class ConfigMoreScreen extends Screen {
         // the mod appears to do nothing at all, and until this screen existed the only cure was
         // hand-editing a device name into the toml.
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.audio_devices"),
-            b -> { if (minecraft != null) minecraft.setScreen(new AudioDevicesScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new AudioDevicesScreen(this)); }));
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.welcome_wizard"),
-            b -> { if (minecraft != null) minecraft.setScreen(new FirstRunScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new FirstRunScreen(this)); }));
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.voice_codex"),
-            b -> { if (minecraft != null) minecraft.setScreen(new VoiceCodexScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new VoiceCodexScreen(this)); }));
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.diagnostics"),
-            b -> { if (minecraft != null) minecraft.setScreen(new DiagnosticsScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new DiagnosticsScreen(this)); }));
         // The Live Monitor moved off the config screen and onto its own, so it needs a door.
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.live_monitor"),
-            b -> { if (minecraft != null) minecraft.setScreen(new LiveMonitorScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new LiveMonitorScreen(this)); }));
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.help"),
-            b -> { if (minecraft != null) minecraft.setScreen(new HelpScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new HelpScreen(this)); }));
         // Next to Help because it is the other read-only, text-only screen, and because the
         // licences it carries should be findable without reading the jar.
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.credits"),
-            b -> { if (minecraft != null) minecraft.setScreen(new CreditsScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new CreditsScreen(this)); }));
         NeonButton arenaBtn = NeonButton.of(0, 0, colW, 20,
             inWorld ? Component.translatable("voicespells.more.test_arena")
                     : Component.translatable("voicespells.more.test_arena_in_world"),
-            b -> { if (minecraft != null) minecraft.setScreen(new TestArenaScreen(this)); });
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new TestArenaScreen(this)); });
         arenaBtn.active = inWorld;
         grid.add(arenaBtn);
         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.reload_grammar"),
@@ -206,7 +205,7 @@ public final class ConfigMoreScreen extends Screen {
         // the spell-of-the-day hint, competing with it. A transient status is not a headline.
         // The left edge is a real anchor here - it is where both button columns start - and it
         // keeps the message out of the middle where the eye is already looking.
-        statusLabel = new StringWidget(px, footerY - 12, panelW, 9,
+        statusLabel = new Theme.Label(px, footerY - 12, panelW, 9,
             Component.empty(), font);
         statusLabel.alignLeft();
         statusLabel.setColor(Theme.C_MUTED);
@@ -216,7 +215,7 @@ public final class ConfigMoreScreen extends Screen {
         // unfamiliar spells. Sits at the bottom of the panel as a quiet hint.
         String suggestion = spellOfTheDay();
         if (!suggestion.isEmpty()) {
-            StringWidget sotd = new StringWidget(px, footerY - 24, panelW, 9,
+            Theme.Label sotd = new Theme.Label(px, footerY - 24, panelW, 9,
                 Component.literal(Theme.fit(font, Component.translatable(
                     "voicespells.more.todays_spell", suggestion).getString(), panelW)), font);
             sotd.alignLeft();
@@ -441,11 +440,11 @@ public final class ConfigMoreScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         if (statusFlashUntil > 0 && System.currentTimeMillis() > statusFlashUntil && statusLabel != null) {
             statusLabel.setMessage(Component.empty());
             statusFlashUntil = 0L;
@@ -499,10 +498,10 @@ public final class ConfigMoreScreen extends Screen {
         // honours the player's Menu Background Blur setting), then our own dim on top so
         // the panel still reads. Painting only a flat scrim, as this did before, opted out
         // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
         // Under the widgets, so the buttons keep their own vanilla faces and the well only
         // provides the surface they sit on.
         if (gridWellH > 0) Theme.well(g, gridWellX, gridWellY, gridWellW, gridWellH);
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
     }
 }

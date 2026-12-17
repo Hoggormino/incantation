@@ -2,7 +2,7 @@ package com.niko.voicespells.spells;
 
 import com.niko.voicespells.VoiceSpells;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -138,7 +138,7 @@ public final class SpellCaster {
      * them at the boundary instead of threading them down to where something might believe them
      * again.
      */
-    public static boolean cast(ServerPlayer player, ResourceLocation spellId,
+    public static boolean cast(ServerPlayer player, Identifier spellId,
                                 float volumeScale, boolean spoken) {
         if (!spoken && SpellRules.requiresSpeechEveryCast(player)) {
             feedback(player, "voicespells.cast.recast_blocked",
@@ -856,7 +856,7 @@ public final class SpellCaster {
     }
 
     private static String preflightCheck(ServerPlayer player, Object spell,
-                                          ResourceLocation spellId, int level,
+                                          Identifier spellId, int level,
                                           Class<?> spellClass) {
         Object magicData;
         Class<?> magicDataCls;
@@ -1003,7 +1003,7 @@ public final class SpellCaster {
     }
 
     private static void feedback(ServerPlayer player, String translationKey, Object... args) {
-        player.displayClientMessage(Component.translatable(translationKey, args), true);
+        player.sendOverlayMessage(Component.translatable(translationKey, args));
     }
 
     /** Resolve the spell's school (lowercase, no namespace) via reflection so the advancement
@@ -1057,7 +1057,7 @@ public final class SpellCaster {
      *  cases where the loudness is not the one you just spoke at, are exactly the ones worth
      *  checking. Appended as a fifth tab-separated column so anything reading the first four by
      *  index keeps working. */
-    private static void appendCastLog(ServerPlayer player, ResourceLocation spellId, int castLevel) {
+    private static void appendCastLog(ServerPlayer player, Identifier spellId, int castLevel) {
         // The in-memory mirror is built first and unconditionally. It used to be populated at
         // the bottom of this method — behind the logVoiceCasts gate AND behind a successful file
         // write — so on a default server (logVoiceCasts is off) /voicespells diag always
@@ -1076,7 +1076,7 @@ public final class SpellCaster {
         }
         try {
             if (!com.niko.voicespells.VoiceSpellsServerConfig.SERVER.logVoiceCasts.get()) return;
-            net.minecraft.server.MinecraftServer server = player.getServer();
+            net.minecraft.server.MinecraftServer server = player.level().getServer();
             if (server == null) return;
 //? if forge {
 /*            java.nio.file.Path logDir = server.getServerDirectory().toPath().resolve("logs");
@@ -1096,7 +1096,7 @@ public final class SpellCaster {
     /** Server-side chat broadcast of a voice cast to nearby players. Off by default; opt-in
      *  via the server config. Useful for RP / streaming servers where the table wants to know
      *  what their teammate just yelled. */
-    private static void broadcastNearby(ServerPlayer player, ResourceLocation spellId) {
+    private static void broadcastNearby(ServerPlayer player, Identifier spellId) {
         try {
             boolean broadcast = com.niko.voicespells.VoiceSpellsServerConfig.SERVER.broadcastVoiceCasts.get();
             // /voicespells follow is an admin tool and is deliberately independent of the
@@ -1123,7 +1123,7 @@ public final class SpellCaster {
                     sent.add(player.getUUID());
                 } else {
                     double r2 = (double) radius * radius;
-                    for (ServerPlayer other : player.serverLevel().players()) {
+                    for (ServerPlayer other : player.level().players()) {
                         if (other != player && other.distanceToSqr(player) > r2) continue;
                         other.sendSystemMessage(msg);
                         sent.add(other.getUUID());
@@ -1132,10 +1132,10 @@ public final class SpellCaster {
             }
             // Notify any /voicespells follow subscribers regardless of distance —
             // intended for admins watching from the lobby.
-            if (!SUBSCRIBERS.isEmpty() && player.getServer() != null) {
+            if (!SUBSCRIBERS.isEmpty() && player.level().getServer() != null) {
                 for (java.util.UUID uuid : SUBSCRIBERS) {
                     if (uuid.equals(player.getUUID()) || sent.contains(uuid)) continue;
-                    ServerPlayer admin = player.getServer().getPlayerList().getPlayer(uuid);
+                    ServerPlayer admin = player.level().getServer().getPlayerList().getPlayer(uuid);
                     if (admin != null) admin.sendSystemMessage(msg);
                 }
             }
@@ -1366,7 +1366,7 @@ public final class SpellCaster {
         return out;
     }
 
-    public static String prettyName(ResourceLocation id) {
+    public static String prettyName(Identifier id) {
         // ID paths are lowercase snake_case (e.g. "ray_of_siphoning") → Title Case: "Ray Of
         // Siphoning". The previous .toLowerCase() at the end was undoing the per-word
         // capitalisation and forcing the HUD layer to redo it; leave the casing intact.

@@ -8,7 +8,7 @@ import com.niko.voicespells.spells.SpellIndex;
 import com.niko.voicespells.spells.SpellInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 //? if forge {
 /*import com.niko.voicespells.network.Network;
 *///?} else {
@@ -667,7 +667,7 @@ public final class VoiceController {
         // A degree of turn is deliberate; mouse jitter does not reach it and aiming does.
         boolean turned = Math.abs(player.getYRot() - lastYRot) > 1.0f
                       || Math.abs(player.getXRot() - lastXRot) > 1.0f;
-        boolean acting = player.swinging || player.isUsingItem();
+        boolean acting = player.isSwinging() || player.isUsingItem();
         if (moved || turned || acting) {
             lastPosX = player.getX();
             lastPosY = player.getY();
@@ -872,7 +872,7 @@ public final class VoiceController {
      *  <p>One doc comment, not two. This record carried two consecutive javadoc blocks, and Java
      *  attaches only the last one to the declaration - so the half that actually described the
      *  record was invisible to every tool and IDE that reads doc comments. */
-    public record QueueEntry(ResourceLocation id, long atNanos, float volume) {}
+    public record QueueEntry(Identifier id, long atNanos, float volume) {}
     /** Multi-slot cast queue. While the player is casting, additional recognized spells get
      *  pushed onto the back; the tick drainer pops one off the front each time the player
      *  isn't casting. Bounded by {@link VoiceSpellsConfig#cCastQueueSize} — when full, the
@@ -948,7 +948,7 @@ public final class VoiceController {
     /** "Did you mean ...?" prompt state. Populated when a final result misses but lands close
      *  to an indexed spell (via fuzzy/phonetic). HUD renders a small chip with the candidate
      *  and a hint to add it as an alias. Cleared after the user clicks the chip or it ages out. */
-    public record AliasSuggestion(String heardPhrase, ResourceLocation candidateSpellId,
+    public record AliasSuggestion(String heardPhrase, Identifier candidateSpellId,
                                    String candidateDisplay, long shownAtNanos) {}
     private static volatile AliasSuggestion lastSuggestion = null;
     public static AliasSuggestion lastSuggestion() { return lastSuggestion; }
@@ -1060,13 +1060,13 @@ public final class VoiceController {
      *  player can repeat a cast without speaking again. Goes through the same network path,
      *  so server-side rate limit + cooldown + preflight all still apply. */
     public static void quickRecastLast() {
-        ResourceLocation id;
+        Identifier id;
         try {
             if (lastDispatchedSpellId == null || lastDispatchedSpellId.isEmpty()) return;
 //? if forge {
-/*            id = ResourceLocation.tryParse(lastDispatchedSpellId);
+/*            id = Identifier.tryParse(lastDispatchedSpellId);
 *///?} else {
-            id = ResourceLocation.parse(lastDispatchedSpellId);
+            id = Identifier.parse(lastDispatchedSpellId);
 //?}
         } catch (Throwable t) { return; }
 //? if forge {
@@ -1074,7 +1074,7 @@ public final class VoiceController {
         if (id == null) return;
 *///?}
         if (!clientCanCast(id)) return;
-        ResourceLocation dispatched = id;
+        Identifier dispatched = id;
         int totalForTrigger = VoiceStats.totalCasts();
         int streakForTrigger = currentStreak();
         Minecraft.getInstance().execute(() -> {
@@ -1303,7 +1303,7 @@ public final class VoiceController {
                         .withStyle(net.minecraft.ChatFormatting.DARK_GRAY))
                 : Component.literal("  … " + phrase)
                     .withStyle(net.minecraft.ChatFormatting.DARK_GRAY);
-            mc.player.displayClientMessage(line, false);
+            mc.player.sendSystemMessage(line);
         });
     }
 
@@ -1544,7 +1544,7 @@ public final class VoiceController {
      * snapshot does not cover, exactly as the reflective version was about anything it could not
      * read — the server's preflight is the authoritative gate.
      */
-    private static boolean clientCanCast(ResourceLocation spellId) {
+    private static boolean clientCanCast(Identifier spellId) {
         if (!VoiceSpellsConfig.cClientPreflight) return true;
         return !preflightBlocked.contains(spellId.toString());
     }
@@ -1559,14 +1559,14 @@ public final class VoiceController {
      * refused before its packet goes out, which is clientCanCast's call, and this picker skipped
      * uncastable entries long before the option existed.
      */
-    private static ResourceLocation pickCastableFromLoadout(List<ResourceLocation> ids) {
+    private static Identifier pickCastableFromLoadout(List<Identifier> ids) {
         if (ids == null || ids.isEmpty()) return null;
         java.util.Set<String> blocked = preflightBlocked;
         // A read, never a resolve: the handles are resolved by tickPreflightSnapshot on the client
         // thread. Before its first tick this is false, which only skips the unknown-id check below
         // - the permissive direction, for a window of one tick after entering a world.
         boolean ironsPresent = preflightReflectionTried && pfGetSpell != null;
-        for (ResourceLocation rid : ids) {
+        for (Identifier rid : ids) {
             String key = rid.toString();
 
             // Unknown id? Skip. Loadout entries are only checked for being parseable when the
@@ -1647,7 +1647,7 @@ public final class VoiceController {
      */
     public static void tickGateSnapshots(Minecraft mc) {
         if (mc == null) return;
-        screenOpen = mc.screen != null;
+        screenOpen = mc.gui.screen() != null;
         inWorld    = mc.level != null && mc.player != null;
         sneaking   = mc.player != null && mc.player.isShiftKeyDown();
         // Only the two gating modes that consult it pay for the hands/armor/Curios walk.
@@ -1886,12 +1886,12 @@ public final class VoiceController {
     /** @param spoken false only for the quick-recast keybind, which repeats a spell the player
      *                 is not saying again. The server needs to know, because incantationOnly
      *                 = ALWAYS means every cast must be spoken and a recast is not. */
-    private static void dispatchCast(ResourceLocation spellId, float volume,
+    private static void dispatchCast(Identifier spellId, float volume,
                                      int totalForTrigger, int streakForTrigger) {
         dispatchCast(spellId, volume, totalForTrigger, streakForTrigger, true);
     }
 
-    private static void dispatchCast(ResourceLocation spellId, float volume,
+    private static void dispatchCast(Identifier spellId, float volume,
                                      int totalForTrigger, int streakForTrigger,
                                      boolean spoken) {
         // Order matters, and it used to be wrong. ClientCast.tryCast() was tried FIRST and
@@ -1948,7 +1948,7 @@ public final class VoiceController {
 
     /** Single place the cast packet leaves the client, so the loader split lives here rather than
      *  at each of the call sites it used to be duplicated across. */
-    private static void sendCastPayload(ResourceLocation spellId, float volume,
+    private static void sendCastPayload(Identifier spellId, float volume,
                                         int totalForTrigger, int streakForTrigger,
                                         boolean spoken) {
         // The SIGN carries "was this spoken". Negative means the quick-recast key repeated a
@@ -1959,7 +1959,7 @@ public final class VoiceController {
 /*        Network.sendToServer(
             new CastSpellPayload(spellId, wire, totalForTrigger, streakForTrigger));
 *///?} else {
-        PacketDistributor.sendToServer(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
             new CastSpellPayload(spellId, wire, totalForTrigger, streakForTrigger));
 //?}
     }
@@ -2121,7 +2121,7 @@ public final class VoiceController {
 
         long now = System.nanoTime();
         QueueEntry entry;
-        ResourceLocation unequipped = null;
+        Identifier unequipped = null;
         synchronized (CAST_QUEUE) {
             entry = CAST_QUEUE.pollFirst();
             if (entry != null) {
@@ -2140,7 +2140,7 @@ public final class VoiceController {
         // at the new head.
         if (unequipped != null) logRecog("Queued {} dropped — no longer equipped", unequipped);
         if (entry == null) return;
-        ResourceLocation queued = entry.id();
+        Identifier queued = entry.id();
         // Refresh the dedup anchors to the drain time so a delayed Vosk re-emission of the
         // same spell doesn't slip past the echo lockout and double-cast.
         lastDispatchedSpellId    = queued.toString();
@@ -2627,7 +2627,7 @@ public final class VoiceController {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
                 pendingChatWarning = null;
-                mc.player.displayClientMessage(warn, false);
+                mc.player.sendSystemMessage(warn);
             }
         }
         if (!captureAllowedNow()) {
@@ -2782,10 +2782,9 @@ public final class VoiceController {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.player != null) {
-                mc.player.displayClientMessage(
+                mc.player.sendSystemMessage(
                     Component.translatable("text.voicespells.model_missing",
-                        modelPath.toAbsolutePath().toString()),
-                    false);
+                        modelPath.toAbsolutePath().toString()));
             }
         });
     }
@@ -2903,7 +2902,7 @@ public final class VoiceController {
                 if (sug != null
                         && System.nanoTime() - sug.shownAtNanos() <= SUGGESTION_LIFETIME_NANOS) {
                     clearSuggestion();
-                    Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(
+                    Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreenAndShow(
                         new AddAliasScreen(null, sug.candidateSpellId().toString(),
                             sug.heardPhrase())));
                     recordEvent(phrase, tr("voicespells.monitor.alias_accepted"), confidence, ' ');
@@ -2976,7 +2975,7 @@ public final class VoiceController {
             return;
         }
 
-        Optional<ResourceLocation> id;
+        Optional<Identifier> id;
         char matchTier = ' ';
         // The grammar phrase that MATCHED, which is not the phrase that was heard for any tier
         // but E. The completeness gate below looks for this one in the recogniser's word list to
@@ -2993,14 +2992,14 @@ public final class VoiceController {
         // Loadout lookup runs first: if the phrase matches a configured loadout name we pick
         // the first castable spell from the list (cooldown + mana aware via ClientMagicData),
         // rather than falling through to the generic phrase → single-spell lookup.
-        List<ResourceLocation> loadoutSpells = null;
+        List<Identifier> loadoutSpells = null;
         String loadoutPhrase = "";
         for (String cand : matchCandidates) {
             loadoutSpells = SpellIndex.lookupLoadout(cand);
             if (loadoutSpells != null && !loadoutSpells.isEmpty()) { loadoutPhrase = cand; break; }
         }
         if (loadoutSpells != null && !loadoutSpells.isEmpty()) {
-            ResourceLocation chosen = pickCastableFromLoadout(loadoutSpells);
+            Identifier chosen = pickCastableFromLoadout(loadoutSpells);
             if (chosen == null) {
                 recordEvent(phrase, tr("voicespells.monitor.loadout_none"), confidence, 'L');
                 logRecog("Loadout '{}' matched but no spell is castable", phrase);
@@ -3068,9 +3067,9 @@ public final class VoiceController {
                 // Floor on confidence so the suggestion doesn't fire on noise / accidental
                 // throat-clears.
                 if (confidence >= 0.30) {
-                    Optional<ResourceLocation> guess = SpellIndex.aggressiveLookup(phrase);
+                    Optional<Identifier> guess = SpellIndex.aggressiveLookup(phrase);
                     if (guess.isPresent()) {
-                        ResourceLocation gid = guess.get();
+                        Identifier gid = guess.get();
                         lastSuggestion = new AliasSuggestion(
                             phrase, gid, displayNameFor(gid), System.nanoTime());
                         logRecog("Near-miss: heard '{}', suggesting alias for {}", phrase, gid);
@@ -3079,7 +3078,7 @@ public final class VoiceController {
             }
             return;
         }
-        ResourceLocation spellId = id.get();
+        Identifier spellId = id.get();
         String spellKey = spellId.toString();
         long now = System.nanoTime();
 
@@ -3412,7 +3411,7 @@ public final class VoiceController {
             String.format(java.util.Locale.ROOT, "%.2f", vol),
             Math.round(utterancePeak), loudnessReferenceLabel(),
             spanMs, spanSrc, needMs);
-        ResourceLocation dispatched = spellId;
+        Identifier dispatched = spellId;
         lastCastVolume = vol;
         Minecraft.getInstance().execute(() -> {
             // Streak and stats belong on this side of the hop. bumpStreak is a read-modify-write
@@ -3444,7 +3443,7 @@ public final class VoiceController {
      * <p>Falls back to the prettified registry path if the key is missing or reflection fails,
      * which is also what the mod displayed before.
      */
-    private static String displayNameFor(ResourceLocation spellId) {
+    private static String displayNameFor(Identifier spellId) {
         try {
             SpellInfo info = SpellInfo.of(spellId.toString());
             if (info != null) {
@@ -3460,7 +3459,7 @@ public final class VoiceController {
      *  xylophone, nature → harp, etc.) so the audio cue carries information beyond
      *  "something matched". {@link net.minecraft.client.resources.sounds.SimpleSoundInstance#forUI}
      *  so the volume is independent of master-music and not positional. */
-    private static void playEchoChime(ResourceLocation spellId) {
+    private static void playEchoChime(Identifier spellId) {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.getSoundManager() == null) return;
@@ -3470,7 +3469,7 @@ public final class VoiceController {
             float pitch = cue.pitch() + (float) (Math.random() * 0.1 - 0.05); // tiny jitter
             mc.getSoundManager().play(
                 net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                    cue.sound().value(), pitch, 0.45f)
+                    cue.sound(), pitch, 0.45f)
             );
         } catch (Throwable ignored) {
             // Sound failures shouldn't break a cast — swallow.

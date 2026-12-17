@@ -25,7 +25,7 @@ public final class VoiceSpells {
 
         // Server-authoritative cast-mode config (both sides; on a dedicated server it's
         // per-world and authoritative for SpellCaster).
-        container.registerConfig(ModConfig.Type.SERVER, VoiceSpellsServerConfig.SERVER_SPEC);
+        container.registerConfig(ModConfig.Type.SYNCED, VoiceSpellsServerConfig.SERVER_SPEC);
 
         // Admin commands (/voicespells diag, follow, top) — game-bus listener.
         com.niko.voicespells.server.VoiceSpellsCommands.register();
@@ -39,7 +39,7 @@ public final class VoiceSpells {
         com.niko.voicespells.spells.SpellRuleEvents.register(
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
 
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             // Client-only config. Register on the mod bus so values are available before
             // FMLClientSetupEvent fires (where we preload the Vosk model).
             container.registerConfig(ModConfig.Type.CLIENT, VoiceSpellsConfig.CLIENT_SPEC);

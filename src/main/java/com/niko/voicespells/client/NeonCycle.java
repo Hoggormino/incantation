@@ -18,7 +18,7 @@ import java.util.function.Function;
  * muscle memory carries over. The current value IS the label, so every change updates the message.
  *
  */
-public final class NeonCycle<T> extends Button {
+public final class NeonCycle<T> extends Button.Plain {
 
     /** Option name shown before the value ("Corner: Bottom Right"), or blank for value only. */
     private final String name;
@@ -69,17 +69,17 @@ public final class NeonCycle<T> extends Button {
     }
 
     @Override
-    public void onPress() {
+    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
         step(1);
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (active && button == 1 && isMouseOver(mx, my)) {   // right-click steps back
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (active && event.button() == 1 && isMouseOver(event.x(), event.y())) {   // right-click steps back
             step(-1);
             playDownSound(Minecraft.getInstance().getSoundManager());
             return true;
         }
-        return super.mouseClicked(mx, my, button);
+        return super.mouseClicked(event, doubleClick);
     }
 }

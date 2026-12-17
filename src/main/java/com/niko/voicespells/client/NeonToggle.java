@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * <p>Vanilla communicates a binary option through the LABEL — "Option: ON" — rather than through
  * colour, which is why the value is rendered as text here instead of as a tinted pill.
  */
-public final class NeonToggle extends Button {
+public final class NeonToggle extends Button.Plain {
 
     private boolean value;
     private final String name;
@@ -75,7 +75,7 @@ public final class NeonToggle extends Button {
 
     /** Flip on click. The message is the value, so it has to be updated with it. */
     @Override
-    public void onPress() {
+    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
         if (!active) return;
         value = !value;
         setMessage(label(name, value));

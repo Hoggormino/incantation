@@ -548,9 +548,9 @@ public final class SpellRules {
             String key = rule == VoiceSpellsServerConfig.IncantationRule.ALWAYS
                 ? "voicespells.incantation.always"
                 : "voicespells.incantation.first";
-            player.displayClientMessage(
+            player.sendOverlayMessage(
                 net.minecraft.network.chat.Component.translatable(key,
-                    SpellInfo.of(spellId).displayName()), true);
+                    SpellInfo.of(spellId).displayName()));
         } catch (Throwable t) {
             VoiceSpells.LOGGER.debug("Could not explain blocked cast: {}", t.toString());
         }

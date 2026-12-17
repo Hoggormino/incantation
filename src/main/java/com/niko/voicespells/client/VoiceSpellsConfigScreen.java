@@ -2,10 +2,9 @@ package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpellsConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -166,7 +165,7 @@ public final class VoiceSpellsConfigScreen extends Screen {
         footerY  = row1Y - 10;                           // rule above the footer
 
         // --- Title ---
-        StringWidget titleW = new StringWidget(0, titleY, width, 9, title, font);
+        Theme.Label titleW = new Theme.Label(0, titleY, width, 9, title, font);
         titleW.alignCenter();
         // On a panelless screen the backdrop is the blurred world, so the title has to be white
         // and shadowed like vanilla's; on a container panel it is the panel's dark text tone.
@@ -242,10 +241,10 @@ public final class VoiceSpellsConfigScreen extends Screen {
             Component.translatable("voicespells.config.reset"), b -> resetDefaults()));
         addRenderableWidget(NeonButton.of(gridX + thirdW + COL_GAP, row1Y, thirdW, 20,
             Component.translatable("voicespells.config.spelllist"),
-            b -> { if (minecraft != null) minecraft.setScreen(new VoiceSpellsSpellListScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new VoiceSpellsSpellListScreen(this)); }));
         addRenderableWidget(NeonButton.of(gridX + (thirdW + COL_GAP) * 2, row1Y,
             avail - (thirdW + COL_GAP) * 2, 20, Component.translatable("voicespells.config.more"),
-            b -> { if (minecraft != null) minecraft.setScreen(new ConfigMoreScreen(this)); }));
+            b -> { if (minecraft != null) minecraft.setScreenAndShow(new ConfigMoreScreen(this)); }));
         int halfW = (avail - COL_GAP) / 2;
         addRenderableWidget(NeonButton.of(gridX, row2Y, halfW, 20,
             CommonComponents.GUI_CANCEL, b -> onClose()));
@@ -633,39 +632,16 @@ public final class VoiceSpellsConfigScreen extends Screen {
         try { VoiceController.setDiagnosticCapture("livemonitor", false); } catch (Throwable ignored) {}
         // Nothing to undo on cancel any more: there is no live theme preview to roll back,
         // because there is no theme. Every remaining option is committed only by Done.
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
-        // The dim went missing here when the dead panelled branch was deleted — it used to sit
-        // inside it — so this was the one screen with no ground under its controls at all.
-        // The two separator lines vanilla puts under its header and above its footer. They
-        // are what stop an options screen from being controls floating on scenery: the eye
-        // reads a header band, a content band and a footer band instead of one soup. Drawn
-        // rather than blitted because the sprites for them only exist from 1.20.5 on, and
-        // this has to look the same on 1.20.1.
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        // Drawn before the widgets so the tab row overlaps its top edge and the controls sit on
-        // its face, which is the order vanilla draws a tabbed screen in.
         if (contentWellH > 0) Theme.well(g, contentWellX, contentWellY, contentWellW, contentWellH);
 
-        super.render(g, mouseX, mouseY, partial);
-
-        // Nothing drawn over the tabs. They paint their own state from Minecraft's tab art -
-        // see TabButton.renderWidget. This used to fill a black rectangle plus a 1px rule over
-        // each unselected tab, i.e. hand-drawn chrome on top of a real vanilla Button.
-
-        // No accent rule under the title and no divider under the tabs. Neither exists in any
-        // vanilla screen: a container has its title sitting straight on the panel, and an
-        // options screen has nothing but the title and the buttons. Both lines were decoration
-        // holding the two halves of the screen apart, and removing them is what lets the panel
-        // shrink to hug its content.
+        super.extractRenderState(g);
     }
 
 
@@ -707,7 +683,7 @@ public final class VoiceSpellsConfigScreen extends Screen {
         }
 
         @Override
-        public void onPress() {
+        public void onPress(net.minecraft.client.input.InputWithModifiers input) {
             if (currentTab != tab) {
                 currentTab = tab;
                 rebuildWidgets();
@@ -721,11 +697,11 @@ public final class VoiceSpellsConfigScreen extends Screen {
          * TabButton.renderString - it is what makes an unselected tab read as pushed back.
          */
         @Override
-        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor g) {
             boolean sel = currentTab == tab;
-            Theme.tab(g, getX(), getY(), width, height, sel, isHoveredOrFocused());
+            Theme.tab(g, getX(), getY(), width, height, sel, isHighlighted());
             int ty = getY() + (height - 8) / 2 + (sel ? 0 : 3) - 1;
-            g.drawCenteredString(net.minecraft.client.Minecraft.getInstance().font, getMessage(),
+            g.centeredText(net.minecraft.client.Minecraft.getInstance().font, getMessage(),
                 getX() + width / 2, ty, sel ? Theme.C_TEXT : Theme.C_MUTED);
         }
     }

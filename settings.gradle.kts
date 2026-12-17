@@ -26,6 +26,8 @@ stonecutter {
         //
         // Each node gets its own buildscript, which is how one tree spans two loaders: Forge
         // 1.20.1 needs ModDevGradle's legacyforge plugin, NeoForge 1.21.x needs the regular one.
+        version("26.4-neoforge", "26.4").buildscript = "build.neoforge.gradle.kts"
+
         version("1.21.1-neoforge", "1.21.1").buildscript = "build.neoforge.gradle.kts"
 
         version("1.20.1-forge",  "1.20.1").buildscript = "build.forge.gradle.kts"

@@ -1,8 +1,7 @@
 package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpellsConfig;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -75,7 +74,7 @@ public final class FirstRunScreen extends Screen {
         px = (width  - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -111,7 +110,7 @@ public final class FirstRunScreen extends Screen {
             addRenderableWidget(NeonButton.of(midX, btnY, btnW, 20,
                 Component.translatable("voicespells.config.spelllist"),
                 b -> {
-                    if (minecraft != null) minecraft.setScreen(
+                    if (minecraft != null) minecraft.setScreenAndShow(
                         new VoiceSpellsSpellListScreen(this));
                 }));
         }
@@ -131,7 +130,7 @@ public final class FirstRunScreen extends Screen {
                 font.width(micLabel.getString()) + 24);
             addRenderableWidget(NeonButton.of(px + (panelW - micBtnW) / 2, btnY - 24, micBtnW, 20,
                 micLabel,
-                b -> { if (minecraft != null) minecraft.setScreen(new AudioDevicesScreen(this)); }));
+                b -> { if (minecraft != null) minecraft.setScreenAndShow(new AudioDevicesScreen(this)); }));
         }
         Component nextLabel = Component.translatable(
             (step == STEPS - 1) ? "voicespells.wizard.done" : "voicespells.wizard.next");
@@ -174,7 +173,7 @@ public final class FirstRunScreen extends Screen {
             VoiceSpellsConfig.refreshCache();
         } catch (Throwable ignored) { /* close even if write fails */ }
         try { VoiceStats.markWizardSeen(); } catch (Throwable ignored) {}
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
@@ -207,7 +206,7 @@ public final class FirstRunScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         // Latch mic-detected if we ever see audio during this screen's lifetime. Threshold
         // is small but above background noise so a quiet mic doesn't false-positive.
         if (VoiceController.audioLevel() > 0.06f) {
@@ -239,14 +238,12 @@ public final class FirstRunScreen extends Screen {
         // honours the player's Menu Background Blur setting), then our own dim on top so
         // the panel still reads. Painting only a flat scrim, as this did before, opted out
         // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
-        // "Step 1 of 3" rather than indicator dots — see HelpScreen for why: the game paginates
-        // with a written count, not with dots, and a count is legible on every surface.
-        g.drawCenteredString(font, "Step " + (step + 1) + " of " + STEPS,
+        g.centeredText(font, "Step " + (step + 1) + " of " + STEPS,
             px + panelW / 2, py + Theme.HEADER_H + 8, Theme.C_MUTED);
 
         int x = px + Theme.PAD;
@@ -259,7 +256,7 @@ public final class FirstRunScreen extends Screen {
     }
 
     // ------------------------------------------------------------------------ Step 0
-    private void renderWelcome(GuiGraphics g, int x, int y) {
+    private void renderWelcome(GuiGraphicsExtractor g, int x, int y) {
         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p1.heading"));
         drawLines(g, x, y + 14, new Component[] {
             Component.translatable("voicespells.wizard.p1.1"),
@@ -275,7 +272,7 @@ public final class FirstRunScreen extends Screen {
     }
 
     // ------------------------------------------------------------------------ Step 1
-    private void renderMicCheck(GuiGraphics g, int x, int y) {
+    private void renderMicCheck(GuiGraphicsExtractor g, int x, int y) {
         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p2.heading"));
         y += 14;
 
@@ -327,12 +324,12 @@ public final class FirstRunScreen extends Screen {
         String shown = empty
             ? Component.translatable("voicespells.wizard.nothing_heard").getString()
             : "\"" + Theme.fitFromRight(font, last, availW) + "\"";
-        g.drawString(font, Component.literal(prefix + shown), x, y,
+        g.text(font, Component.literal(prefix + shown), x, y,
             empty ? Theme.C_FAINT : Theme.C_TEXT, !Theme.lightSurface());
     }
 
     // ------------------------------------------------------------------------ Step 2
-    private void renderTrySpell(GuiGraphics g, int x, int y) {
+    private void renderTrySpell(GuiGraphicsExtractor g, int x, int y) {
         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p3.heading"));
         // Tightened from 7 lines to 4 — the original arrangement left a huge empty stretch
         // between the body and the feed box, which read as "broken layout" rather than
@@ -353,7 +350,7 @@ public final class FirstRunScreen extends Screen {
         int feedW = panelW - Theme.PAD * 2;
         int feedH = panelH - (feedY - py) - 40; // leave room for buttons + a real gap
         if (feedH > 30) {
-            g.drawString(font, Component.translatable("voicespells.wizard.recent_heading"), feedX, feedY,
+            g.text(font, Component.translatable("voicespells.wizard.recent_heading"), feedX, feedY,
                 Theme.C_MUTED, !Theme.lightSurface());
             feedY += 13;                          // label text + ~4px gap before the box
             feedH -= 13;
@@ -361,7 +358,7 @@ public final class FirstRunScreen extends Screen {
 
             List<VoiceController.RecognitionEvent> events = VoiceController.recentEvents();
             if (events.isEmpty()) {
-                g.drawString(font, Component.translatable("voicespells.wizard.empty_feed"),
+                g.text(font, Component.translatable("voicespells.wizard.empty_feed"),
                     feedX + 4, feedY + 4, Theme.C_FAINT, !Theme.lightSurface());
             } else {
                 long now = System.nanoTime();
@@ -401,7 +398,7 @@ public final class FirstRunScreen extends Screen {
                     // of the feed and across the wizard. This is the step whose Next button is
                     // gated on the player seeing this feed work, so it is a bad place to overflow.
                     text = fit(text, feedW - 8);
-                    g.drawString(font, Component.literal(text), feedX + 4, rowY, color, !Theme.lightSurface());
+                    g.text(font, Component.literal(text), feedX + 4, rowY, color, !Theme.lightSurface());
                     rowY += lineH;
                 }
             }
@@ -409,8 +406,8 @@ public final class FirstRunScreen extends Screen {
     }
 
     // ------------------------------------------------------------------------ Shared
-    private void drawHeading(GuiGraphics g, int x, int y, Component text) {
-        g.drawString(font, text, x, y, Theme.C_HEADING, !Theme.lightSurface());
+    private void drawHeading(GuiGraphicsExtractor g, int x, int y, Component text) {
+        g.text(font, text, x, y, Theme.C_HEADING, !Theme.lightSurface());
     }
 
     /**
@@ -422,7 +419,7 @@ public final class FirstRunScreen extends Screen {
      * refusing to draw a line that would still land on the buttons, keeps the navigation legible
      * on every window the panel fits in at all.
      */
-    private void drawLines(GuiGraphics g, int x, int y, Component[] lines) {
+    private void drawLines(GuiGraphicsExtractor g, int x, int y, Component[] lines) {
         // On the mic-check step there is an extra button row above the nav row, so the text has
         // to stop higher or it draws into it.
         int limit = py + panelH - 28 - 4 - (step == 1 ? 24 : 0);
@@ -431,7 +428,7 @@ public final class FirstRunScreen extends Screen {
             int ly = y + i * lineH;
             if (ly + 8 > limit) break;
             int color = lines[i].getString().isEmpty() ? Theme.C_FAINT : Theme.C_TEXT;
-            g.drawString(font, lines[i], x, ly, color, !Theme.lightSurface());
+            g.text(font, lines[i], x, ly, color, !Theme.lightSurface());
         }
     }
 
@@ -443,18 +440,12 @@ public final class FirstRunScreen extends Screen {
     }
 
     /** Status pill: label above, value below, on a vanilla button face. */
-    private void drawPill(GuiGraphics g, int x, int y, int w, Component label, Component value, boolean good) {
+    private void drawPill(GuiGraphicsExtractor g, int x, int y, int w, Component label, Component value, boolean good) {
         int h = 24;
         Theme.rowFace(g, x, y, w, h);
-        // Both strings are fitted to the pill. The value used to be drawn unclipped, and
-        // VoiceController.statusLine() can return "ERROR no Vosk model - see chat", which is
-        // roughly twice a pill wide at any window size - so it painted straight across the
-        // Microphone pill beside it. That happens in exactly the state this screen exists to
-        // diagnose: the player whose model failed cannot read whether their mic is working,
-        // and Next is gated on the meter moving.
-        g.drawString(font, Component.literal(fit(label.getString(), w - 12)), x + 6, y + 3,
+        g.text(font, Component.literal(fit(label.getString(), w - 12)), x + 6, y + 3,
             Theme.C_MUTED, !Theme.lightSurface());
-        g.drawString(font, Component.literal(fit(value.getString(), w - 12)), x + 6, y + 13,
+        g.text(font, Component.literal(fit(value.getString(), w - 12)), x + 6, y + 13,
             good ? Theme.C_SUCCESS : Theme.C_TEXT, !Theme.lightSurface());
     }
 
@@ -466,7 +457,7 @@ public final class FirstRunScreen extends Screen {
 
     /** Big live audio meter — dim background, neon fill that grows with the smoothed RMS
      *  level. Same algorithm as the config-screen meter, just bigger. */
-    private static void drawAudioMeter(GuiGraphics g, int x, int y, int w, int h) {
+    private static void drawAudioMeter(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         Theme.well(g, x, y, w, h);
         float level = Math.max(0f, Math.min(1f, VoiceController.audioLevel()));
         int fillW = (int) (level * (w - 4));

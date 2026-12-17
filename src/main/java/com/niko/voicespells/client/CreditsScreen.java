@@ -1,7 +1,6 @@
 package com.niko.voicespells.client;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -151,7 +150,7 @@ public final class CreditsScreen extends Screen {
         px = (width - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -173,42 +172,35 @@ public final class CreditsScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        // Same well the guide uses - these two are the mod's only pages of flat prose and they
-        // should read as one pair.
         int bodyTop = py + Theme.HEADER_H + 18;
-        // Inset PAD, matching the copy inside it, and stopping at btnY - GAP_SM so the frame does
-        // not run under the Prev/Next/Back row - it was crossing 4px into the button tops.
         int wellBottom = py + panelH - 34;
         Theme.well(g, px + Theme.PAD, bodyTop, panelW - Theme.PAD * 2, wellBottom - bodyTop);
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
-        if (pages.isEmpty()) return;   // nothing to draw before init() has run
-        // The page index survives a resize that shortens the list; clamp rather than crash.
+        if (pages.isEmpty()) return;
         int idx = Math.max(0, Math.min(page, pages.size() - 1));
         Page current = pages.get(idx);
 
-        g.drawCenteredString(font, "Page " + (idx + 1) + " of " + pages.size(),
+        g.centeredText(font, "Page " + (idx + 1) + " of " + pages.size(),
             px + panelW / 2, py + Theme.HEADER_H + 8, Theme.C_MUTED);
 
         int x = px + Theme.PAD + 8;
         int y = py + Theme.HEADER_H + 24;
-        int bodyLimit = wellBottom;   // the frame's own inner edge - these must not drift apart
+        int bodyLimit = wellBottom;
 
-        g.drawString(font, Component.translatable(current.heading()), x, y,
+        g.text(font, Component.translatable(current.heading()), x, y,
             Theme.C_HEADING, !Theme.lightSurface());
         y += 14;
 
-        // Same derived line height as the guide: the panel is clamped to the window, so a fixed
-        // pitch drew the tail of a long page straight through the Prev/Next/Back row.
         int rows = Math.max(1, current.rows().size());
         int lineH = Math.max(8, Math.min(11, (bodyLimit - y) / rows));
 
@@ -218,20 +210,17 @@ public final class CreditsScreen extends Screen {
             if (ly + 8 > bodyLimit) break;
             Row row = current.rows().get(i);
             if (row.name().isEmpty()) {
-                if (row.note().isEmpty()) continue;    // spacer
-                g.drawString(font, Component.literal(Theme.fit(font, text(row.note()), innerW)),
+                if (row.note().isEmpty()) continue;
+                g.text(font, Component.literal(Theme.fit(font, text(row.note()), innerW)),
                     x, ly, Theme.C_MUTED, !Theme.lightSurface());
                 continue;
             }
-            // Name left, note right-aligned, with the NAME giving way when the two collide -
-            // the note carries the licence, which is the half that has to stay readable.
-            // Both sides are resolved before measuring: a translated note is a different width.
             String name = text(row.name());
             String note = text(row.note());
             int noteW = font.width(note);
-            g.drawString(font, Component.literal(Theme.fit(font, name, innerW - noteW - 8)),
+            g.text(font, Component.literal(Theme.fit(font, name, innerW - noteW - 8)),
                 x, ly, Theme.C_TEXT, !Theme.lightSurface());
-            g.drawString(font, Component.literal(note),
+            g.text(font, Component.literal(note),
                 x + innerW - noteW, ly, Theme.C_FAINT, !Theme.lightSurface());
         }
     }

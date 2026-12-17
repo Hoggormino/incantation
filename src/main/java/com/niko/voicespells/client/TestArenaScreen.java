@@ -3,8 +3,7 @@ package com.niko.voicespells.client;
 import com.niko.voicespells.spells.SpellIndex;
 import com.niko.voicespells.spells.SpellInfo;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -64,7 +63,7 @@ public final class TestArenaScreen extends Screen {
         px = (width - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -77,27 +76,20 @@ public final class TestArenaScreen extends Screen {
     @Override
     public void onClose() {
         try { VoiceController.setDiagnosticCapture("testarena", false); } catch (Throwable ignored) {}
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
     public void removed() {
-        // Safety net for exits that bypass onClose() — another mod calling setScreen, a
-        // disconnect, a resource reload. Leaving the device open behind the title screen is
-        // exactly the bug the gating work set out to kill. setDiagnosticCapture is idempotent.
         try { VoiceController.setDiagnosticCapture("testarena", false); } catch (Throwable ignored) {}
         super.removed();
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
         int x = px + Theme.PAD;
@@ -109,28 +101,25 @@ public final class TestArenaScreen extends Screen {
         int discW = panelW - Theme.PAD * 2;
         int discH = 24;
         Theme.rowFace(g, x, y, discW, discH);
-        g.drawString(font, Component.translatable("voicespells.arena.practice_warning"),
+        g.text(font, Component.translatable("voicespells.arena.practice_warning"),
             x + 6, y + 3, Theme.C_TEXT, !Theme.lightSurface());
-        g.drawString(font, Component.translatable("voicespells.arena.practice_hint"),
+        g.text(font, Component.translatable("voicespells.arena.practice_hint"),
             x + 6, y + 13, Theme.C_MUTED, !Theme.lightSurface());
         y += discH + 6;
 
-        // Hard-warn if the player isn't in a world: capture is paused there, so nothing on
-        // this screen will move. Without this banner the screen looks broken.
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) {
             int bannerW = panelW - Theme.PAD * 2;
             int bannerH = 24;
             Theme.rowFace(g, x, y, bannerW, bannerH);
-            g.drawString(font, Component.translatable("voicespells.arena.no_world"), x + 6, y + 3,
+            g.text(font, Component.translatable("voicespells.arena.no_world"), x + 6, y + 3,
                 Theme.C_DANGER, !Theme.lightSurface());
-            g.drawString(font,
+            g.text(font,
                 Component.translatable("voicespells.arena.no_world_hint"),
                 x + 6, y + 13, Theme.C_MUTED, !Theme.lightSurface());
             y += bannerH + 8;
         }
 
-        // Big audio meter so the player can confirm their mic is being heard.
         int meterW = panelW - Theme.PAD * 2;
         int meterH = 12;
         Theme.well(g, x, y, meterW, meterH);
@@ -141,39 +130,31 @@ public final class TestArenaScreen extends Screen {
         }
         y += meterH + 8;
 
-        // "Try saying:" — pick a deterministic-per-session suggestion. Encourages the player
-        // to attempt something specific rather than just stare at the meter.
         String suggestion = sessionSuggestion();
         if (!suggestion.isEmpty()) {
             Component tryPrefix = Component.translatable("voicespells.arena.try_saying");
             int prefixW = font.width(tryPrefix.getString());
-            g.drawString(font, tryPrefix, x, y, Theme.C_MUTED, !Theme.lightSurface());
-            g.drawString(font,
+            g.text(font, tryPrefix, x, y, Theme.C_MUTED, !Theme.lightSurface());
+            g.text(font,
                 Component.literal(Theme.fit(font, suggestion, panelW - Theme.PAD * 2 - prefixW)),
                 x + prefixW, y, Theme.C_TEXT, !Theme.lightSurface());
             y += 14;
         }
 
-        // Last heard line — what Vosk thinks the player just said, regardless of match.
-        // Vosk partials accumulate within an utterance, so a long continuous string of words
-        // can pile up. Cap to the panel width so the line never bleeds off-screen.
         String last = VoiceController.lastHeard();
         if (last == null || last.isEmpty()) {
             last = Component.translatable("voicespells.arena.nothing_heard").getString();
         }
         Component lastLabel = Component.translatable("voicespells.arena.last_heard");
         int labelW = font.width(lastLabel.getString());
-        int availW = meterW - labelW - 12;   // 6px inset each side of the face
+        int availW = meterW - labelW - 12;
         last = Theme.fitFromRight(font, last, availW);
-        // On a vanilla button face, like a setting on the config screen. These two lines are the
-        // screen's live readouts and were bare text sitting on the backdrop.
         Theme.rowFace(g, x, y - 3, meterW, 15);
-        g.drawString(font, lastLabel, x + 6, y, Theme.C_MUTED, !Theme.lightSurface());
-        g.drawString(font, Component.literal(last),
+        g.text(font, lastLabel, x + 6, y, Theme.C_MUTED, !Theme.lightSurface());
+        g.text(font, Component.literal(last),
             x + 6 + labelW, y, Theme.C_TEXT, !Theme.lightSurface());
         y += 17;
 
-        // Status + transmission badges.
         String status = VoiceController.statusLine();
         String mic = Component.translatable(VoiceController.isHearingNow()
             ? "voicespells.arena.mic_transmitting" : "voicespells.arena.mic_idle").getString();
@@ -183,13 +164,11 @@ public final class TestArenaScreen extends Screen {
                 : status)
             + "    " + Component.translatable("voicespells.arena.mic_label").getString() + mic;
         Theme.rowFace(g, x, y - 3, meterW, 15);
-        g.drawString(font, Component.literal(Theme.fit(font, statusLine, meterW - 12)), x + 6, y,
+        g.text(font, Component.literal(Theme.fit(font, statusLine, meterW - 12)), x + 6, y,
             Theme.C_TEXT, !Theme.lightSurface());
         y += 18;
 
-        // Recent recognition list — same source as the Live Monitor, narrower view. Entries
-        // with the "(menu)" suffix are what *would have* cast; perfect for practice mode.
-        g.drawString(font, Component.translatable("voicespells.arena.recent_heading"), x, y,
+        g.text(font, Component.translatable("voicespells.arena.recent_heading"), x, y,
             Theme.C_MUTED, !Theme.lightSurface());
         y += 12;
         int listH = panelH - (y - py) - 36;
@@ -197,7 +176,7 @@ public final class TestArenaScreen extends Screen {
 
         List<VoiceController.RecognitionEvent> events = VoiceController.recentEvents();
         if (events.isEmpty()) {
-            g.drawString(font, Component.translatable("voicespells.arena.empty_feed"),
+            g.text(font, Component.translatable("voicespells.arena.empty_feed"),
                 x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
         } else {
             long now = System.nanoTime();
@@ -267,12 +246,12 @@ public final class TestArenaScreen extends Screen {
                 // now and can be far longer than the English it was sized against - so a long name
                 // ran out of the well and off the screen with nothing clipping it.
                 line = Theme.fit(font, line, meterW - 8);
-                g.drawString(font, Component.literal(line), x + 4, rowY, color, !Theme.lightSurface());
+                g.text(font, Component.literal(line), x + 4, rowY, color, !Theme.lightSurface());
                 rowY += ROW_H;
                 shown++;
             }
             if (shown == 0) {
-                g.drawString(font, Component.translatable("voicespells.arena.empty_feed_session"),
+                g.text(font, Component.translatable("voicespells.arena.empty_feed_session"),
                     x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
             }
         }
