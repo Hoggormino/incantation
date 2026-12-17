@@ -18,7 +18,7 @@ base {
     archivesName = "incantation"
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(if (stonecutter.eval(mcVersion, ">=26.4")) 25 else 21)
 
 // Loader-shaped classes, shared by every node on this loader. The @Mod entrypoint, networking,
 // the config spec and the advancement triggers have genuinely different STRUCTURE per loader, so
@@ -95,9 +95,10 @@ neoForge {
 //
 // Distinct from the jarJar exclusion below: that stops JNA being NESTED in the shipped jar, where
 // Minecraft already provides it. This governs the dev runtime classpath instead. Both are needed.
+val jnaVer = if (stonecutter.eval(mcVersion, ">=26.4")) "5.19.1-mojang" else "5.12.1"
 configurations.all {
     resolutionStrategy {
-        force("net.java.dev.jna:jna:5.12.1", "net.java.dev.jna:jna-platform:5.12.1")
+        force("net.java.dev.jna:jna:$jnaVer", "net.java.dev.jna:jna-platform:$jnaVer")
     }
 }
 
@@ -114,7 +115,9 @@ dependencies {
     implementation("com.alphacephei:vosk:$voskVersion")
     // additionalRuntimeClasspath and jarJar are configurations created by ModDevGradle, so they
     // have no generated Kotlin accessor — they are invoked by name.
-    "additionalRuntimeClasspath"("com.alphacephei:vosk:$voskVersion")
+    if (stonecutter.eval(mcVersion, "<26.4")) {
+        "additionalRuntimeClasspath"("com.alphacephei:vosk:$voskVersion")
+    }
     // NOTE on dev-run mods: do NOT use additionalRuntimeClasspath for them. It puts a mod's
     // CLASSES on the classpath without registering it with FML, so the game reports the mod as
     // missing while this mod's reflection still finds its classes and tries to use them - the
@@ -187,7 +190,7 @@ java { withSourcesJar() }
 // Without them the tasks are skipped rather than failing, so an ordinary build is unaffected.
 publishMods {
     file = tasks.named<Jar>("jar").flatMap { it.archiveFile }
-    displayName = "Incantation ${property("mod.version")} for NeoForge 1.21.1"
+    displayName = "Incantation ${property("mod.version")} for NeoForge $mcVersion"
     version = property("mod.version") as String
     type = STABLE
     changelog = rootProject.file("CHANGELOG_${property("mod.version")}.md")

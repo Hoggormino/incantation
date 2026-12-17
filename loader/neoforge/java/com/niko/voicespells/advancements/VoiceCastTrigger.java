@@ -2,10 +2,10 @@ package com.niko.voicespells.advancements;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.advancements.critereon.ContextAwarePredicate;
-import net.minecraft.advancements.critereon.EntityPredicate;
-import net.minecraft.advancements.critereon.SimpleCriterionTrigger;
+import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 import java.util.Optional;
 
@@ -39,14 +39,14 @@ public class VoiceCastTrigger extends SimpleCriterionTrigger<VoiceCastTrigger.In
     }
 
     public record Instance(
-            Optional<ContextAwarePredicate> player,
+            Optional<Holder<LootItemCondition>> player,
             Optional<Integer> minTotalCasts,
             Optional<Integer> minStreak,
             Optional<String>  school
     ) implements SimpleCriterionTrigger.SimpleInstance {
 
         public static final Codec<Instance> CODEC = RecordCodecBuilder.create(i -> i.group(
-            EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(Instance::player),
+            LootItemCondition.CODEC.optionalFieldOf("player").forGetter(Instance::player),
             Codec.INT.optionalFieldOf("min_total_casts").forGetter(Instance::minTotalCasts),
             Codec.INT.optionalFieldOf("min_streak").forGetter(Instance::minStreak),
             Codec.STRING.optionalFieldOf("school").forGetter(Instance::school)

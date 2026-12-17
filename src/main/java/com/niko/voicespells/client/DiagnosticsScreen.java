@@ -1,8 +1,7 @@
 package com.niko.voicespells.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -32,7 +31,7 @@ public final class DiagnosticsScreen extends Screen {
     private int px, py, panelW, panelH;
     private List<Diagnostics.Result> results = List.of();
     private DiagList list;
-    private StringWidget summaryLabel;
+    private Theme.Label summaryLabel;
     private long flashUntil = 0L;
 
     public DiagnosticsScreen(Screen parent) {
@@ -49,7 +48,7 @@ public final class DiagnosticsScreen extends Screen {
         px = (width - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -59,7 +58,7 @@ public final class DiagnosticsScreen extends Screen {
 
         // Summary chip just under the accent rule — green when everything's OK, gold/red when not.
         int sumY = py + Theme.HEADER_H + Theme.GAP_MD;
-        summaryLabel = new StringWidget(px + Theme.PAD, sumY, panelW - Theme.PAD * 2, 11,
+        summaryLabel = new Theme.Label(px + Theme.PAD, sumY, panelW - Theme.PAD * 2, 11,
             Component.literal(Diagnostics.shortSummary(results)), font);
         summaryLabel.alignLeft();
         summaryLabel.setColor(summaryColor());
@@ -123,11 +122,11 @@ public final class DiagnosticsScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         if (flashUntil > 0 && System.currentTimeMillis() > flashUntil) {
             summaryLabel.setMessage(Component.literal(Diagnostics.shortSummary(results)));
             summaryLabel.setColor(summaryColor());
@@ -136,12 +135,8 @@ public final class DiagnosticsScreen extends Screen {
             summaryLabel.setMessage(Component.translatable("voicespells.diagnostics.copied"));
             summaryLabel.setColor(Theme.C_SUCCESS);
         }
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
-        super.render(g, mouseX, mouseY, partial);
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+        super.extractRenderState(g);
     }
 
     /** Scrollable list of diagnostic rows. Each row: status pill + name + detail line. */
@@ -153,7 +148,7 @@ public final class DiagnosticsScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             Theme.well(g, x, y, w, h);
             int rowsVisible = (h - 8) / ROW_H;
@@ -162,27 +157,21 @@ public final class DiagnosticsScreen extends Screen {
             int ry = y + 4;
             for (int i = start; i < end; i++) {
                 Diagnostics.Result r = results.get(i);
-                // w - 14, not w - 8: the scrollbar is 6px wide now and the row's name is drawn
-                // unclipped, so it ran underneath the bar.
                 drawRow(g, x + 4, ry, w - 14, r);
                 ry += ROW_H;
             }
-            // Full list height, not y+2/h-4: vanilla's track runs the whole well.
             Theme.listScrollbar(g, x + w - 7, y, h, results.size(), rowsVisible, start);
         }
 
-        private void drawRow(GuiGraphics g, int x, int y, int w, Diagnostics.Result r) {
+        private void drawRow(GuiGraphicsExtractor g, int x, int y, int w, Diagnostics.Result r) {
             int statusColor = colorForStatus(r.status());
             String pill = "[" + r.status() + "]";
             int pillW = font.width(pill);
-            g.drawString(font, Component.literal(pill), x, y + 1, statusColor, !Theme.lightSurface());
-            // Both lines fitted. The caller passes w so the row stops clear of the scrollbar,
-            // but only the detail was ever clamped - the name was drawn unclipped, so a longer
-            // or localised check name slid straight under the bar.
-            g.drawString(font, Component.literal(Theme.fit(font, r.name(), w - pillW - 10)),
+            g.text(font, Component.literal(pill), x, y + 1, statusColor, !Theme.lightSurface());
+            g.text(font, Component.literal(Theme.fit(font, r.name(), w - pillW - 10)),
                 x + pillW + 6, y + 1, Theme.C_TEXT, !Theme.lightSurface());
             String detail = Theme.fit(font, r.detail(), w - 12);
-            g.drawString(font, Component.literal(detail),
+            g.text(font, Component.literal(detail),
                 x + 4, y + 12, Theme.C_MUTED, !Theme.lightSurface());
         }
 

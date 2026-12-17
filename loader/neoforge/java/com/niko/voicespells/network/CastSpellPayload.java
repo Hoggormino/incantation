@@ -4,7 +4,7 @@ import com.niko.voicespells.VoiceSpells;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * Client → server: "I heard the player say a spell name, please cast this id."
@@ -25,7 +25,7 @@ import net.minecraft.resources.ResourceLocation;
  * is the source of truth for "how many times has this player voice-cast". Trust assumption is
  * acceptable here: a malicious client can already trigger any spell it wants.
  */
-public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
+public record CastSpellPayload(Identifier spellId, float volumeScale,
                                 int totalCasts, int streak) implements CustomPacketPayload {
 
     /**
@@ -64,7 +64,7 @@ public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
         return volumeScale >= 0f;
     }
     public static final Type<CastSpellPayload> TYPE = new Type<>(
-        ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_spell"));
+        Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_spell"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, CastSpellPayload> CODEC = StreamCodec.composite(
         net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8, p -> p.spellId.toString(),
@@ -77,9 +77,9 @@ public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
         // unresolvable id is harmless because SpellCaster answers an unknown spell with
         // voicespells.cast.unknown.
         (str, v, total, streak) -> {
-            ResourceLocation id = ResourceLocation.tryParse(str);
+            Identifier id = Identifier.tryParse(str);
             return new CastSpellPayload(
-                id != null ? id : ResourceLocation.withDefaultNamespace("empty"),
+                id != null ? id : Identifier.withDefaultNamespace("empty"),
                 v, total, streak);
         }
     );

@@ -2,7 +2,7 @@ package com.niko.voicespells.spells;
 
 import com.niko.voicespells.VoiceSpells;
 import net.minecraft.core.Registry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * (underscores become spaces), and expose:
  *   - {@link #getPhrases()} for building the Vosk grammar
  *   - {@link #lookupWithTier(String)} for resolving a heard phrase to a spell's
- *     ResourceLocation, which the server side then casts.
+ *     Identifier, which the server side then casts.
  *
  * Reflection lets us avoid compile-time coupling to Iron's Spells — convenient
  * when its jar isn't on the dev classpath, and harmless at runtime since the
@@ -94,7 +94,7 @@ public final class SpellIndex {
      * view always coherent — worst case it sees the old or the new entry, never a broken table.
      * Insertion order is not relied on: lookups are by key.
      */
-    private static final Map<String, List<ResourceLocation>> LOADOUTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, List<Identifier>> LOADOUTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Soundex code (per-word, hyphen-joined) → spell ids that hash to that code. Computed once
      *  after the phrase index is built; powers {@link #phoneticLookup(String)} as the final
@@ -102,7 +102,7 @@ public final class SpellIndex {
     /** One phrase in a Soundex bucket. The phrase text is kept beside the id because the code
      *  alone is four characters and says nothing about how long the phrase was — see the length
      *  plausibility check in {@link #phoneticLookup(String)}. */
-    private record SoundexEntry(String phrase, ResourceLocation id) {}
+    private record SoundexEntry(String phrase, Identifier id) {}
     private static volatile Map<String, List<SoundexEntry>> phraseSoundex = Map.of();
 
     private SpellIndex() {}
@@ -178,7 +178,7 @@ public final class SpellIndex {
                 // Per-namespace breakdown — addons show up as separate rows here, which doubles
                 // as a sanity check that the user's Iron's Spells addon is contributing.
                 Map<String, Integer> perNs = new LinkedHashMap<>();
-                for (ResourceLocation id : Set.copyOf(built.phraseToId.values())) {
+                for (Identifier id : Set.copyOf(built.phraseToId.values())) {
                     perNs.merge(id.getNamespace(), 1, Integer::sum);
                 }
                 perNs.forEach((ns, count) ->
@@ -220,12 +220,12 @@ public final class SpellIndex {
      * @param floor    minimum number of spell phrases to keep in the grammar
      */
     public static List<String> phrasesFor(Set<String> ownedIds, int floor) {
-        Map<String, ResourceLocation> all = STATE.get().phraseToId;
+        Map<String, Identifier> all = STATE.get().phraseToId;
         if (ownedIds == null || ownedIds.isEmpty()) return getPhrases();
 
         List<String> owned = new java.util.ArrayList<>();
         List<String> rest  = new java.util.ArrayList<>();
-        for (Map.Entry<String, ResourceLocation> e : all.entrySet()) {
+        for (Map.Entry<String, Identifier> e : all.entrySet()) {
             if (ownedIds.contains(e.getValue().toString()) || loadoutIsOwned(e.getKey(), ownedIds)) {
                 owned.add(e.getKey());
             } else {
@@ -244,7 +244,7 @@ public final class SpellIndex {
     }
 
     public static List<String> getPhrases() {
-        Map<String, ResourceLocation> all = STATE.get().phraseToId;
+        Map<String, Identifier> all = STATE.get().phraseToId;
         List<String> base = List.copyOf(all.keySet());
         return withVoiceCommands(base);
     }
@@ -259,9 +259,9 @@ public final class SpellIndex {
      * word at all, and a loadout whose other spells were perfectly castable became unusable.
      */
     private static boolean loadoutIsOwned(String phrase, java.util.Set<String> ownedIds) {
-        List<ResourceLocation> ids = LOADOUTS.get(phrase);
+        List<Identifier> ids = LOADOUTS.get(phrase);
         if (ids == null) return false;
-        for (ResourceLocation rid : ids) {
+        for (Identifier rid : ids) {
             if (ownedIds.contains(rid.toString())) return true;
         }
         return false;
@@ -364,9 +364,9 @@ public final class SpellIndex {
      *  over audio that exists, while {@code gatePhrase} stays the grammar phrase, so a tail word
      *  cannot buy a long name for less audio than the name itself costs. See the comment there.
      */
-    public record LookupResult(ResourceLocation id, char tier, String phrase, String gatePhrase) {
+    public record LookupResult(Identifier id, char tier, String phrase, String gatePhrase) {
         /** Every tier but the fragment rescue measures and charges the same phrase. */
-        public LookupResult(ResourceLocation id, char tier, String phrase) {
+        public LookupResult(Identifier id, char tier, String phrase) {
             this(id, tier, phrase, phrase);
         }
     }
@@ -374,13 +374,13 @@ public final class SpellIndex {
     /** What a private matcher found: the index phrase it matched and the spell that phrase
      *  belongs to. The phrase has to come back out of these helpers because only they know
      *  which key won, and by the time the caller has an id that is gone. */
-    private record Hit(String phrase, ResourceLocation id) {}
+    private record Hit(String phrase, Identifier id) {}
 
     /** One row per indexed spell id (deduped across alias phrases), sorted by id, each paired
      *  with the spoken phrases that map to it. Backs the in-game spell browser. */
     public static List<SpellRow> allSpells() {
         Map<String, java.util.TreeSet<String>> byId = new java.util.TreeMap<>();
-        for (Map.Entry<String, ResourceLocation> e : STATE.get().phraseToId.entrySet()) {
+        for (Map.Entry<String, Identifier> e : STATE.get().phraseToId.entrySet()) {
             byId.computeIfAbsent(e.getValue().toString(), k -> new java.util.TreeSet<>())
                 .add(e.getKey());
         }
@@ -396,8 +396,8 @@ public final class SpellIndex {
     public static Optional<LookupResult> lookupWithTier(String phrase) {
         if (phrase == null) return Optional.empty();
         String norm = normalize(phrase);
-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
-        ResourceLocation id = phrases.get(norm);
+        Map<String, Identifier> phrases = STATE.get().phraseToId;
+        Identifier id = phrases.get(norm);
         if (id != null) return Optional.of(new LookupResult(id, 'E', norm));
         // Fuzzy fallback — edit-distance tolerance is configurable (0 disables it). Ambiguous
         // near-misses (multiple different spells tied at the minimum distance) still reject.
@@ -445,7 +445,7 @@ public final class SpellIndex {
         if (code.isEmpty()) return Optional.empty();
         List<SoundexEntry> candidates = phraseSoundex.get(code);
         if (candidates == null || candidates.isEmpty()) return Optional.empty();
-        java.util.Set<ResourceLocation> distinct = new java.util.HashSet<>();
+        java.util.Set<Identifier> distinct = new java.util.HashSet<>();
         for (SoundexEntry e : candidates) distinct.add(e.id());
         if (distinct.size() != 1) return Optional.empty(); // phonetic collision
         // Length plausibility. Soundex is FOUR characters - an initial letter and three consonant
@@ -471,7 +471,7 @@ public final class SpellIndex {
                 phrase, code);
             return Optional.empty();
         }
-        ResourceLocation hit = distinct.iterator().next();
+        Identifier hit = distinct.iterator().next();
         VoiceSpells.LOGGER.debug("Phonetic match \"{}\" ({}) -> {}", phrase, code, hit);
         return Optional.of(new Hit(plausible, hit));
     }
@@ -557,13 +557,13 @@ public final class SpellIndex {
      * "sunbeam" the user actually said.
      */
     private static Optional<Hit> substringLookup(String input,
-            Map<String, ResourceLocation> phrases) {
+            Map<String, Identifier> phrases) {
         String padded = " " + input + " ";
-        ResourceLocation best = null;
+        Identifier best = null;
         String bestPhrase = null;
         int bestStart = Integer.MAX_VALUE;
         int bestLen = 0;
-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
             String phrase = e.getKey();
             int start = padded.indexOf(" " + phrase + " ");
             if (start < 0) continue;
@@ -656,7 +656,7 @@ public final class SpellIndex {
      * side door.
      */
     private static Optional<Hit> suffixFragmentLookup(String input,
-            Map<String, ResourceLocation> phrases) {
+            Map<String, Identifier> phrases) {
         if (input == null || input.length() < 3) return Optional.empty();
         // Leading space is the word boundary, and it also guarantees the phrase is strictly
         // longer than the fragment — an equal-length "suffix" is an exact match, and tier E
@@ -667,10 +667,10 @@ public final class SpellIndex {
         // the fragment satisfies it too, so this is the superset the ambiguity check needs and
         // the endsWith below is what picks the one answer out of it.
         String wholeNeedle = " " + input + " ";
-        ResourceLocation found = null;      // the tail match this would resolve to
+        Identifier found = null;      // the tail match this would resolve to
         String foundPhrase = null;
-        ResourceLocation owner = null;      // any spell using the fragment as a whole word
-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+        Identifier owner = null;      // any spell using the fragment as a whole word
+        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
             String key = e.getKey();
             if (!(" " + key + " ").contains(wholeNeedle)) continue;
             if (owner == null) {
@@ -701,13 +701,13 @@ public final class SpellIndex {
      * rejected so we never autocorrect into the wrong spell.
      */
     private static Optional<Hit> fuzzyLookup(String input,
-            Map<String, ResourceLocation> phrases, int maxDistance) {
+            Map<String, Identifier> phrases, int maxDistance) {
         if (input.length() < 4) return Optional.empty(); // too short to safely autocorrect
-        ResourceLocation best = null;
+        Identifier best = null;
         String bestPhrase = null;
         int bestDist = maxDistance + 1;
         boolean tied = false;
-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
             int d = boundedLevenshtein(input, e.getKey(), maxDistance);
             if (d < bestDist) {
                 bestDist = d;
@@ -793,7 +793,7 @@ public final class SpellIndex {
         // take effect on every indexed entry from the very first pass.
         Phrasebook.load();
 
-        Map<String, ResourceLocation> phraseToId = new LinkedHashMap<>();
+        Map<String, Identifier> phraseToId = new LinkedHashMap<>();
         phraseCollisions.clear();   // this build's clashes only; the index is rebuilt wholesale
         // Capture the English-default phrase for every spell as we go, so we can rewrite
         // phrasebook.json with the current installed-spell set at the end of indexing.
@@ -808,10 +808,10 @@ public final class SpellIndex {
 //? if forge {
 /*                // tryParse returns null for a malformed id where 1.21's parse() threw; a spell
                 // with an unparseable id is simply skipped rather than aborting the index.
-                ResourceLocation id = ResourceLocation.tryParse(idString);
+                Identifier id = Identifier.tryParse(idString);
                 if (id == null) continue;
 *///?} else {
-                ResourceLocation id = ResourceLocation.parse(idString);
+                Identifier id = Identifier.parse(idString);
 //?}
                 String defaultPhrase = phraseFromPath(id.getPath());
                 if (defaultPhrase.isEmpty()) continue;
@@ -835,7 +835,7 @@ public final class SpellIndex {
                 // which quietly cost the player one of them. Whichever spell was indexed first
                 // keeps the phrase, and the collision is recorded so the player can be told
                 // exactly which two ids to disambiguate.
-                ResourceLocation clash = phraseToId.putIfAbsent(phrase, id);
+                Identifier clash = phraseToId.putIfAbsent(phrase, id);
                 if (clash != null && !clash.equals(id)) {
                     phraseCollisions.add(phrase + "  ->  " + clash + "  /  " + idString);
                 }
@@ -855,7 +855,7 @@ public final class SpellIndex {
                             // Same guard as the primary phrase: an alias that collides used to
                             // overwrite whatever held the phrase, silently. Tagged so the player
                             // knows the fix is to drop the colliding override, not rename a spell.
-                            ResourceLocation prevAlias = phraseToId.putIfAbsent(alias, id);
+                            Identifier prevAlias = phraseToId.putIfAbsent(alias, id);
                             if (prevAlias != null && !prevAlias.equals(id)) {
                                 phraseCollisions.add(alias + "  ->  " + prevAlias + "  /  "
                                     + idString + "  (alias)");
@@ -910,9 +910,9 @@ public final class SpellIndex {
      * player will actually be heard saying, and therefore the one the near-miss rescue most needs
      * to recognise.
      */
-    private static void rebuildSoundex(Map<String, ResourceLocation> phrases) {
+    private static void rebuildSoundex(Map<String, Identifier> phrases) {
         Map<String, List<SoundexEntry>> sx = new HashMap<>();
-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
             String code = soundexPhrase(e.getKey());
             if (code.isEmpty()) continue;
             sx.computeIfAbsent(code, k -> new ArrayList<>())
@@ -928,7 +928,7 @@ public final class SpellIndex {
      *    so Vosk actively listens for the spoken category and {@link #lookupLoadout(String)} can
      *    later override the grammar's default with a smarter pick.
      */
-    private static void applyLoadouts(Map<String, ResourceLocation> phraseToId) {
+    private static void applyLoadouts(Map<String, Identifier> phraseToId) {
         LOADOUTS.clear();
         List<? extends String> entries;
         try {
@@ -947,18 +947,18 @@ public final class SpellIndex {
             }
             String name = normalize(entry.substring(0, eq));
             if (name.isEmpty()) continue;
-            List<ResourceLocation> ids = new ArrayList<>();
+            List<Identifier> ids = new ArrayList<>();
             for (String token : entry.substring(eq + 1).split(",")) {
                 String trimmed = token.trim();
                 if (trimmed.isEmpty()) continue;
 //? if forge {
 /*                // tryParse returns null rather than throwing, so a bad id has to be caught by
                 // the null check, not only by the catch below.
-                ResourceLocation parsed = ResourceLocation.tryParse(trimmed);
+                Identifier parsed = Identifier.tryParse(trimmed);
                 if (parsed == null) {
 *///?} else {
                 try {
-                    ids.add(ResourceLocation.parse(trimmed));
+                    ids.add(Identifier.parse(trimmed));
                 } catch (Throwable bad) {
 //?}
                     VoiceSpells.LOGGER.warn("Bad spell id in loadouts entry: {}", trimmed);
@@ -992,14 +992,14 @@ public final class SpellIndex {
 
     /** Returns the ordered spell-id list for the loadout matching the (normalized) phrase,
      *  or {@code null} if the phrase isn't a known loadout. */
-    public static List<ResourceLocation> lookupLoadout(String phrase) {
+    public static List<Identifier> lookupLoadout(String phrase) {
         if (phrase == null) return null;
-        List<ResourceLocation> ids = LOADOUTS.get(normalize(phrase));
+        List<Identifier> ids = LOADOUTS.get(normalize(phrase));
         if (ids == null || blockedIds.isEmpty()) return ids;
         // Second gate at the runtime path: the config can change between a reindex and a cast,
         // and "blocked" is a promise that should not depend on which order two lists were parsed.
-        List<ResourceLocation> allowed = new ArrayList<>(ids.size());
-        for (ResourceLocation id : ids) {
+        List<Identifier> allowed = new ArrayList<>(ids.size());
+        for (Identifier id : ids) {
             if (!blockedIds.contains(id.toString())) allowed.add(id);
         }
         return allowed.isEmpty() ? null : allowed;
@@ -1015,7 +1015,7 @@ public final class SpellIndex {
      *  {@link #applyLoadouts} so a blocked spell cannot be reached through a category either. */
     private static volatile java.util.Set<String> blockedIds = java.util.Set.of();
 
-    private static void applyBlocklist(Map<String, ResourceLocation> phraseToId) {
+    private static void applyBlocklist(Map<String, Identifier> phraseToId) {
         blockedIds = java.util.Set.of();
         List<? extends String> entries;
         try {
@@ -1044,7 +1044,7 @@ public final class SpellIndex {
      * (technical pronunciation aliases) and {@code incantations} (flavor phrases). The two lists
      * have identical semantics, only the user-facing separation differs.
      */
-    private static void applyPhraseList(Map<String, ResourceLocation> phraseToId,
+    private static void applyPhraseList(Map<String, Identifier> phraseToId,
                                          List<? extends String> entries,
                                          String labelForLogs) {
         if (entries == null || entries.isEmpty()) return;
@@ -1060,12 +1060,12 @@ public final class SpellIndex {
             String phrase = normalize(entry.substring(0, eq));
             String idStr  = entry.substring(eq + 1).trim();
             if (phrase.isEmpty()) continue;
-            ResourceLocation id;
+            Identifier id;
             try {
 //? if forge {
-/*                id = ResourceLocation.tryParse(idStr);
+/*                id = Identifier.tryParse(idStr);
 *///?} else {
-                id = ResourceLocation.parse(idStr);
+                id = Identifier.parse(idStr);
 //?}
             } catch (Throwable bad) {
 //? if forge {
@@ -1102,14 +1102,14 @@ public final class SpellIndex {
     public static int registerRespellings() {
         if (!com.niko.voicespells.speech.Lexicon.ready()) return 0;
         State current = STATE.get();
-        Map<String, ResourceLocation> existing = current.phraseToId();
+        Map<String, Identifier> existing = current.phraseToId();
         if (existing.isEmpty()) return 0;
 
-        Map<String, ResourceLocation> merged = new HashMap<>(existing);
+        Map<String, Identifier> merged = new HashMap<>(existing);
         List<String> examples = new ArrayList<>();
         List<String> unfixable = new ArrayList<>();
         int added = 0;
-        for (Map.Entry<String, ResourceLocation> e : existing.entrySet()) {
+        for (Map.Entry<String, Identifier> e : existing.entrySet()) {
             String phrase = e.getKey();
             String respelled = com.niko.voicespells.speech.Lexicon.respell(phrase);
             if (respelled == null) {
@@ -1165,8 +1165,8 @@ public final class SpellIndex {
         List<String> rescued = new ArrayList<>();
         List<String> dead    = new ArrayList<>();
         if (size > 0) {
-            Map<String, ResourceLocation> phrases = STATE.get().phraseToId();
-            for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+            Map<String, Identifier> phrases = STATE.get().phraseToId();
+            for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
                 String phrase = e.getKey();
                 if (sayable(phrase)) continue;
                 String route = sayableRouteFor(phrases, e.getValue(), phrase);
@@ -1180,10 +1180,10 @@ public final class SpellIndex {
     }
 
     /** The first sayable alternative phrase for this spell, or {@code null} if there is none. */
-    private static String sayableRouteFor(Map<String, ResourceLocation> phrases,
-                                          ResourceLocation id, String except) {
+    private static String sayableRouteFor(Map<String, Identifier> phrases,
+                                          Identifier id, String except) {
         String best = null;
-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
+        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
             if (e.getKey().equals(except)) continue;
             if (!e.getValue().equals(id) || !sayable(e.getKey())) continue;
             if (best == null || e.getKey().compareTo(best) < 0) best = e.getKey();
@@ -1195,8 +1195,8 @@ public final class SpellIndex {
      * Whether some OTHER phrase for the same spell is sayable - an alias, a respelling, or a
      * custom phrase. If one is, the spell is castable and the unsayable spelling is harmless.
      */
-    private static boolean hasSayableRoute(Map<String, ResourceLocation> phrases,
-                                           ResourceLocation id, String except) {
+    private static boolean hasSayableRoute(Map<String, Identifier> phrases,
+                                           Identifier id, String except) {
         return sayableRouteFor(phrases, id, except) != null;
     }
 
@@ -1220,15 +1220,15 @@ public final class SpellIndex {
      * X?" prompt can fire even when {@code cFuzzyMaxDistance == 0} or substring matching is
      * off. Never used for actual casting; only for suggestion UX.
      */
-    public static Optional<ResourceLocation> aggressiveLookup(String phrase) {
+    public static Optional<Identifier> aggressiveLookup(String phrase) {
         if (phrase == null) return Optional.empty();
         String norm = normalize(phrase);
-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
-        ResourceLocation id = phrases.get(norm);
+        Map<String, Identifier> phrases = STATE.get().phraseToId;
+        Identifier id = phrases.get(norm);
         if (id != null) return Optional.of(id);
-        Optional<ResourceLocation> fuzzy = fuzzyLookup(norm, phrases, 2).map(Hit::id);
+        Optional<Identifier> fuzzy = fuzzyLookup(norm, phrases, 2).map(Hit::id);
         if (fuzzy.isPresent()) return fuzzy;
-        Optional<ResourceLocation> sub = substringLookup(norm, phrases).map(Hit::id);
+        Optional<Identifier> sub = substringLookup(norm, phrases).map(Hit::id);
         if (sub.isPresent()) return sub;
         return phoneticLookup(norm).map(Hit::id);
     }
@@ -1237,7 +1237,7 @@ public final class SpellIndex {
     public static Optional<LookupResult> lookupExactWithTier(String phrase) {
         if (phrase == null) return Optional.empty();
         String norm = normalize(phrase);
-        ResourceLocation id = STATE.get().phraseToId.get(norm);
+        Identifier id = STATE.get().phraseToId.get(norm);
         return id == null ? Optional.empty() : Optional.of(new LookupResult(id, 'E', norm));
     }
 
@@ -1249,21 +1249,21 @@ public final class SpellIndex {
         if (phrase == null) return Optional.empty();
         String norm = normalize(phrase);
         if (norm.isEmpty()) return Optional.empty();
-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
+        Map<String, Identifier> phrases = STATE.get().phraseToId;
         // Direct hit on the whole text (covers single-word utterances).
-        ResourceLocation direct = phrases.get(norm);
+        Identifier direct = phrases.get(norm);
         if (direct != null) return Optional.of(new LookupResult(direct, 'S', norm));
         // Walk word-boundaries from left to right; each candidate is "input substring starting
         // at this boundary, through end-of-text". Take the LONGEST match so a "fire" prefix
         // doesn't beat the actual "fireball" trailing match.
         int n = norm.length();
-        ResourceLocation best = null;
+        Identifier best = null;
         String bestTail = null;
         int bestLen = 0;
         for (int i = 0; i < n; i++) {
             if (i > 0 && norm.charAt(i - 1) != ' ') continue;
             String tail = norm.substring(i);
-            ResourceLocation rid = phrases.get(tail);
+            Identifier rid = phrases.get(tail);
             if (rid != null && tail.length() > bestLen) {
                 best = rid;
                 bestTail = tail;
@@ -1291,7 +1291,7 @@ public final class SpellIndex {
         synchronized (phraseCollisions) { return java.util.List.copyOf(phraseCollisions); }
     }
 
-    private record State(Map<String, ResourceLocation> phraseToId) {
+    private record State(Map<String, Identifier> phraseToId) {
         static final State EMPTY = new State(Collections.unmodifiableMap(new HashMap<>()));
     }
 }

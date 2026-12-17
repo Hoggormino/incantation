@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
  * <p>The name is unchanged because it is referenced across every screen; only the pixels moved.
  * Click handling, focus, narration and accessibility still come from {@link Button}.
  */
-public final class NeonButton extends Button {
+public final class NeonButton extends Button.Plain {
     private NeonButton(int x, int y, int w, int h, Component msg, OnPress onPress) {
         super(x, y, w, h, msg, onPress, Button.DEFAULT_NARRATION);
     }

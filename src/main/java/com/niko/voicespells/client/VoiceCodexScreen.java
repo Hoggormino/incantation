@@ -1,9 +1,8 @@
 package com.niko.voicespells.client;
 
 import com.niko.voicespells.spells.SpellInfo;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -47,7 +46,7 @@ public final class VoiceCodexScreen extends Screen {
         px = (width - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -66,25 +65,21 @@ public final class VoiceCodexScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
         renderSummary(g);
     }
 
     /** Left half: aggregate stats with quiet section headings. */
-    private void renderSummary(GuiGraphics g) {
+    private void renderSummary(GuiGraphicsExtractor g) {
         int x = px + Theme.PAD;
         int y = py + Theme.HEADER_H + Theme.GAP_MD;
         int colW = panelW / 2 - Theme.PAD - 6;
@@ -124,11 +119,11 @@ public final class VoiceCodexScreen extends Screen {
         String tierLabel = Component.translatable("voicespells.codex.tier").getString()
             + ": " + currentTier;
         int tierW = font.width(tierLabel);
-        g.drawString(font, Component.literal(Theme.fit(font,
+        g.text(font, Component.literal(Theme.fit(font,
                 Component.translatable("voicespells.codex.section_casting").getString(),
                 colW - tierW - 22)),
             x + 8, y + 5, Theme.C_MUTED, !Theme.lightSurface());
-        g.drawString(font, Component.literal(tierLabel),
+        g.text(font, Component.literal(tierLabel),
             x + colW - tierW - 8, y + 5, Theme.C_TEXT, !Theme.lightSurface());
 
         // Row 2: count + next, same rule.
@@ -137,9 +132,9 @@ public final class VoiceCodexScreen extends Screen {
             : Component.translatable("voicespells.codex.next").getString() + ": "
               + mileNames[nextIdx] + " (" + next + ")";
         int nextW = font.width(nextLabel);
-        g.drawString(font, Component.literal(Theme.fit(font, total + " casts", colW - nextW - 22)),
+        g.text(font, Component.literal(Theme.fit(font, total + " casts", colW - nextW - 22)),
             x + 8, y + 18, Theme.C_TEXT, !Theme.lightSurface());
-        g.drawString(font, Component.literal(nextLabel),
+        g.text(font, Component.literal(nextLabel),
             x + colW - nextW - 8, y + 18, Theme.C_MUTED, !Theme.lightSurface());
 
         // Row 3: progress bar
@@ -164,7 +159,7 @@ public final class VoiceCodexScreen extends Screen {
             int color    = reached ? Theme.C_SUCCESS
                          : isNext  ? Theme.C_TEXT
                                    : Theme.C_FAINT;
-            g.drawString(font, Component.literal(mark + " " + mileVals[i]), bx, badgeY,
+            g.text(font, Component.literal(mark + " " + mileVals[i]), bx, badgeY,
                 color, !Theme.lightSurface());
         }
 
@@ -250,7 +245,7 @@ public final class VoiceCodexScreen extends Screen {
     private int rowPitch = ROW_H;
     private int rowWidth = 0;
 
-    private void line(GuiGraphics g, int x, int y, String labelKey, String value) {
+    private void line(GuiGraphicsExtractor g, int x, int y, String labelKey, String value) {
         // A row that would draw below the well is dropped, not clipped. The pitch above already
         // compresses to fit, and at every window size Minecraft allows all eight rows survive -
         // this is the guard for the size that does not exist yet.
@@ -276,8 +271,8 @@ public final class VoiceCodexScreen extends Screen {
         // the two strings were drawn straight through each other.
         String label = Component.translatable(labelKey).getString();
         String shown = Theme.fit(font, label, colW - vw - 6);
-        g.drawString(font, Component.literal(shown), x, y, Theme.C_MUTED, !Theme.lightSurface());
-        g.drawString(font, Component.literal(value), x + colW - vw, y, Theme.C_TEXT, !Theme.lightSurface());
+        g.text(font, Component.literal(shown), x, y, Theme.C_MUTED, !Theme.lightSurface());
+        g.text(font, Component.literal(value), x + colW - vw, y, Theme.C_TEXT, !Theme.lightSurface());
     }
 
     /** Top-N spells by cast count. Single fixed view, not scrollable (keep it simple). */
@@ -286,22 +281,18 @@ public final class VoiceCodexScreen extends Screen {
             super(x, y, w, h, Component.empty());
         }
         @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             Theme.well(g, x, y, w, h);
 
-            // Header drawn inside the widget so it's clear of the accent rule glow up top.
-            // No rule under it. It was the only horizontal separator in twelve screens, and the
-            // 18px headerOffset below already supplies the gap it was drawing. x+8/y+5 matches
-            // "VOICE CASTING" in the card to its left, which sat 4px further in and 1px lower.
-            g.drawString(font, Component.translatable("voicespells.codex.most_cast"), x + 8, y + 5,
+            g.text(font, Component.translatable("voicespells.codex.most_cast"), x + 8, y + 5,
                 Theme.C_MUTED, !Theme.lightSurface());
 
             int headerOffset = 18;
             int rowsArea = h - 4 - headerOffset;
             List<Map.Entry<String, Integer>> top = VoiceStats.topSpells(Math.max(1, rowsArea / ROW_H));
             if (top.isEmpty()) {
-                g.drawString(font, Component.translatable("voicespells.codex.empty"),
+                g.text(font, Component.translatable("voicespells.codex.empty"),
                     x + 8, y + headerOffset + 2, Theme.C_FAINT, !Theme.lightSurface());
                 return;
             }
@@ -309,18 +300,15 @@ public final class VoiceCodexScreen extends Screen {
             int rank = 1;
             for (Map.Entry<String, Integer> e : top) {
                 SpellInfo info = SpellInfo.of(e.getKey());
-                // displayName(), not name - the localised spell name, not the registry path.
                 String dn = info.displayName().getString();
                 String name = (dn == null || dn.isEmpty()) ? shortId(e.getKey()) : dn;
                 String countStr = "× " + e.getValue();
-                g.drawString(font, Component.literal(rank + "."), x + 8, ry,
+                g.text(font, Component.literal(rank + "."), x + 8, ry,
                     Theme.C_MUTED, !Theme.lightSurface());
                 int cw = font.width(countStr);
-                // Trim to what the count leaves. Long names ("Pillar of the Resounding Earth")
-                // were drawn full-length straight through the right-aligned "x 22".
                 String shown = Theme.fit(font, name, w - 22 - cw - 14);
-                g.drawString(font, Component.literal(shown), x + 22, ry, Theme.C_TEXT, !Theme.lightSurface());
-                g.drawString(font, Component.literal(countStr), x + w - cw - 8, ry,
+                g.text(font, Component.literal(shown), x + 22, ry, Theme.C_TEXT, !Theme.lightSurface());
+                g.text(font, Component.literal(countStr), x + w - cw - 8, ry,
                     Theme.C_TEXT, !Theme.lightSurface());
                 ry += ROW_H;
                 rank++;

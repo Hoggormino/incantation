@@ -1,7 +1,6 @@
 package com.niko.voicespells.client;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -44,7 +43,7 @@ public final class LiveMonitorScreen extends Screen {
     protected void init() {
         VoiceController.setDiagnosticCapture(MIC_HOLD, true);
 
-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
+        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
         addRenderableWidget(titleW);
@@ -66,7 +65,7 @@ public final class LiveMonitorScreen extends Screen {
     @Override
     public void onClose() {
         VoiceController.setDiagnosticCapture(MIC_HOLD, false);
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
@@ -76,10 +75,10 @@ public final class LiveMonitorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
         // Heap + live waveform along the top of the well.
         Runtime rt = Runtime.getRuntime();
@@ -156,13 +155,13 @@ public final class LiveMonitorScreen extends Screen {
             // display name, which is now localised and can be far longer than the English one -
             // so the assembled row ran off the well and off the screen with nothing clipping it.
             line = Theme.fit(font, line, listW - 12);
-            g.drawString(font, Component.literal(line), listX + 6, rowY, color, !Theme.lightSurface());
+            g.text(font, Component.literal(line), listX + 6, rowY, color, !Theme.lightSurface());
             rowY += LINE_H;
         }
     }
 
     /** Rolling waveform of recent audio levels — alive when you speak, flat when quiet. */
-    private static void drawWaveform(GuiGraphics g, int x, int y, int w, int h) {
+    private static void drawWaveform(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (w < 12) return;
         Theme.well(g, x, y, w, h);   // the same recessed surface every list sits on
         float[] data = VoiceController.waveformSnapshot();

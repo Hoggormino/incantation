@@ -4,7 +4,7 @@ import com.niko.voicespells.VoiceSpells;
 //? if !forge {
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 //?}
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 //? if !forge {
 import net.neoforged.neoforge.network.PacketDistributor;
 //?}
@@ -34,7 +34,7 @@ public final class SpellSelector {
     private SpellSelector() {}
 
     /** Best-effort. Must be called on the client thread (touches ClientMagicData). */
-    public static void select(ResourceLocation spellId) {
+    public static void select(Identifier spellId) {
         try {
             Class<?> cmd      = Class.forName(CLIENT_MAGIC);
             Object ssm        = cmd.getMethod("getSpellSelectionManager").invoke(null);
@@ -81,7 +81,7 @@ public final class SpellSelector {
 *///?} else {
             // SelectSpellPacket implements CustomPacketPayload and is registered on Iron's
             // Spells' own channel, so the vanilla distributor routes it by payload id.
-            PacketDistributor.sendToServer((CustomPacketPayload) packet);
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer((CustomPacketPayload) packet);
 //?}
         } catch (Throwable t) {
             VoiceSpells.LOGGER.debug("Spell-selection server sync skipped: {}", t.toString());

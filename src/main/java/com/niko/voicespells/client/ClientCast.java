@@ -2,7 +2,7 @@ package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpells;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 //? if !forge {
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -77,7 +77,7 @@ public final class ClientCast {
      *         should use the server-side fallback; it does <b>not</b> mean the cast failed, since
      *         nothing was sent.
      */
-    public static boolean tryCast(ResourceLocation spellId) {
+    public static boolean tryCast(Identifier spellId) {
         if (Boolean.FALSE.equals(available)) return false;
         try {
             Player player = Minecraft.getInstance().player;
@@ -111,7 +111,7 @@ public final class ClientCast {
                 // SpellSelector already uses to sync the spell bar.
                 if (!sendIronsPacket(packet)) return false;
 *///?} else {
-                PacketDistributor.sendToServer((CustomPacketPayload) packet);
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer((CustomPacketPayload) packet);
 //?}
                 available = Boolean.TRUE;
                 return true;

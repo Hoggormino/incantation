@@ -1,9 +1,8 @@
 package com.niko.voicespells.client;
 
 import com.niko.voicespells.VoiceSpellsConfig;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -39,7 +38,7 @@ public final class AddAliasScreen extends Screen {
     private final String prefillAlias;
 
     private EditBox phraseBox;
-    private StringWidget infoLabel;
+    private Theme.Label infoLabel;
 
     /** Top-left of the runtime panel + clamped dimensions; recomputed every {@link #init()}. */
     private int px, py, panelW, panelH;
@@ -69,7 +68,7 @@ public final class AddAliasScreen extends Screen {
         py = (height - panelH) / 2;
 
         // Centered title in the gradient header band.
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -79,12 +78,12 @@ public final class AddAliasScreen extends Screen {
 
         // "For: <spell_id>" label so the user knows what they're aliasing.
         //
-        // Fitted here rather than left to the widget. StringWidget only scrolls overflowing text
+        // Fitted here rather than left to the widget. Theme.Label only scrolls overflowing text
         // from 1.21 on; the 1.20.1 one draws it at full length wherever it lands, so a long
         // namespaced id ran straight out of the panel on Forge and stayed inside it on NeoForge.
         int labelW = panelW - Theme.PAD * 2;
         String forPrefix = Component.translatable("voicespells.alias.for_spell").getString();
-        StringWidget forLabel = new StringWidget(px + Theme.PAD, y, labelW, 9,
+        Theme.Label forLabel = new Theme.Label(px + Theme.PAD, y, labelW, 9,
             Component.literal(Theme.fit(font, forPrefix + spellId, labelW)), font);
         forLabel.alignLeft();
         forLabel.setColor(Theme.C_MUTED);
@@ -104,7 +103,7 @@ public final class AddAliasScreen extends Screen {
         y += 26;
 
         // Inline info / error line. Starts empty; populated by validation in save().
-        infoLabel = new StringWidget(px + Theme.PAD, y,
+        infoLabel = new Theme.Label(px + Theme.PAD, y,
             panelW - Theme.PAD * 2, 9, Component.empty(), font);
         infoLabel.alignLeft();
         infoLabel.setColor(Theme.C_FAINT);
@@ -112,7 +111,7 @@ public final class AddAliasScreen extends Screen {
         y += 16;
 
         // Section header for existing aliases.
-        StringWidget sectionLabel = new StringWidget(px + Theme.PAD, y,
+        Theme.Label sectionLabel = new Theme.Label(px + Theme.PAD, y,
             panelW - Theme.PAD * 2, 9, Component.translatable("voicespells.alias.existing_heading"), font);
         sectionLabel.alignLeft();
         sectionLabel.setColor(Theme.C_MUTED);
@@ -125,7 +124,7 @@ public final class AddAliasScreen extends Screen {
         // spell. Each row has a phrase label + an X button that removes it.
         List<String> aliasRows = collectExistingAliases();
         if (aliasRows.isEmpty()) {
-            StringWidget emptyLabel = new StringWidget(px + Theme.PAD, y,
+            Theme.Label emptyLabel = new Theme.Label(px + Theme.PAD, y,
                 panelW - Theme.PAD * 2, 9,
                 Component.translatable("voicespells.alias.none"), font);
             emptyLabel.alignLeft();
@@ -151,7 +150,7 @@ public final class AddAliasScreen extends Screen {
                 // being drawn under it (see the "For:" label above for why the widget will not
                 // do this itself on 1.20.1).
                 int rowW = panelW - Theme.PAD * 2 - 24;
-                StringWidget row = new StringWidget(px + Theme.PAD, y + 4, rowW, 9,
+                Theme.Label row = new Theme.Label(px + Theme.PAD, y + 4, rowW, 9,
                     Component.literal(Theme.fit(font, "•  " + phrase, rowW)), font);
                 row.alignLeft();
                 row.setColor(Theme.C_TEXT);
@@ -165,7 +164,7 @@ public final class AddAliasScreen extends Screen {
                 // The row count above already leaves room for this line; the clamp stays as a
                 // floor for the degenerate case where even one row does not fit.
                 int moreY = Math.min(y, py + panelH - 30 - 9);
-                StringWidget moreLabel = new StringWidget(px + Theme.PAD, moreY,
+                Theme.Label moreLabel = new Theme.Label(px + Theme.PAD, moreY,
                     panelW - Theme.PAD * 2, 9,
                     Component.translatable("voicespells.alias.more_rows", aliasRows.size() - shown),
                     font);
@@ -184,13 +183,15 @@ public final class AddAliasScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         // Enter saves; Esc falls through to onClose via the default behaviour.
-        if (keyCode == 257 || keyCode == 335) { // GLFW_KEY_ENTER / GLFW_KEY_KP_ENTER
+        int keyCode = event.keycode();
+        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEYCODE_RETURN
+                || keyCode == com.mojang.blaze3d.platform.InputConstants.KEYCODE_NUMPADENTER) {
             save();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /** Walks both alias lists (customPhrases + incantations) and returns the raw entries
@@ -278,23 +279,16 @@ public final class AddAliasScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
-        // Well behind the existing-alias list, so the rows read as a list rather than as loose
-        // text under a heading. Drawn before super.render so the row labels and their remove
-        // buttons stay on top of it.
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
         if (listWellTop > 0) {
             Theme.well(g, px + Theme.PAD - 6, listWellTop,
                 panelW - (Theme.PAD - 6) * 2, (py + panelH - 34) - listWellTop);
         }
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
     }
 }

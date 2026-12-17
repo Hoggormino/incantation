@@ -7,6 +7,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+//? if >=26.4 {
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
+//?}
 //? if forge {
 /*import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -46,7 +50,11 @@ public final class VoiceSpellsCommands {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
 
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("voicespells")
-            .requires(src -> src.hasPermission(2));
+//? if >=26.4 {
+            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)));
+//?} else {
+            /*.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+*///?}
 
         root.then(Commands.literal("diag").executes(ctx -> {
             CommandSourceStack src = ctx.getSource();

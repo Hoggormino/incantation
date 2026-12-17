@@ -1,7 +1,6 @@
 package com.niko.voicespells.client;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -141,7 +140,7 @@ public final class HelpScreen extends Screen {
         px = (width - panelW) / 2;
         py = (height - panelH) / 2;
 
-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
+        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
             panelW, 9, title, font);
         titleW.alignCenter();
         titleW.setColor(Theme.C_TEXT);
@@ -162,64 +161,39 @@ public final class HelpScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (minecraft != null) minecraft.setScreen(parent);
+        if (minecraft != null) minecraft.setScreenAndShow(parent);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
-        // honours the player's Menu Background Blur setting), then our own dim on top so
-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
-        // of all of that and was a large part of why the screens felt foreign.
-        Theme.ground(this, g, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
 
-        // The body sits in a well, like every other content screen. Without one this page was
-        // bare text on the backdrop - the guide is the screen a confused player is sent to, and
-        // it was the one that looked least like part of the mod.
         int bodyTop = py + Theme.HEADER_H + 18;
-        // Inset PAD, matching the copy inside it, and stopping at btnY - GAP_SM so the frame does
-        // not run under the Prev/Next/Back row - it was crossing 4px into the button tops.
         int wellBottom = py + panelH - 34;
         Theme.well(g, px + Theme.PAD, bodyTop, panelW - Theme.PAD * 2, wellBottom - bodyTop);
 
-        super.render(g, mouseX, mouseY, partial);
+        super.extractRenderState(g);
 
 
-        // "Page 1 of 5", which is what Minecraft itself writes at the top of a written book.
-        //
-        // This was a row of indicator dots — a website idiom that appears nowhere in the game,
-        // and one that had no readable colour on either surface: the accent tones vanished on
-        // the light container palette and the inactive dots were barely there on the dark one. A
-        // count says the same thing in words, works on any background, and is the form a player
-        // has already seen in vanilla.
         String pageLabel = "Page " + (page + 1) + " of " + PAGES.length;
-        g.drawCenteredString(font, pageLabel, px + panelW / 2, py + Theme.HEADER_H + 8,
+        g.centeredText(font, pageLabel, px + panelW / 2, py + Theme.HEADER_H + 8,
             Theme.C_MUTED);
 
-        // Page content.
-        //
-        // Line height is DERIVED, not fixed at 11. The pages carry up to 13 body lines and the
-        // panel is clamped to the window by Theme.fit, so on any window shorter than about 340
-        // logical pixels the block simply kept going: the last lines were drawn straight through
-        // the Prev / Next / Back row, text over button faces, unreadable. Compressing to the space
-        // that exists fixes every window that can hold the text at all, and the clip below refuses
-        // to draw a line that would still collide — losing the tail of a page is bad, but drawing
-        // it on top of the navigation is worse, because that is how the player leaves.
         String[] lines = PAGES[page];
         int x = px + Theme.PAD + 8;
         int y = py + Theme.HEADER_H + 24;
-        int bodyLimit = wellBottom;   // the frame's own inner edge - these must not drift apart
+        int bodyLimit = wellBottom;
         int bodyCount = Math.max(1, lines.length - 1);
         int avail = bodyLimit - (y + 14);
         int lineH = Math.max(8, Math.min(11, avail / bodyCount));
         // Heading
-        g.drawString(font, Component.translatable(lines[0]), x, y, Theme.C_HEADING, !Theme.lightSurface());
+        g.text(font, Component.translatable(lines[0]), x, y, Theme.C_HEADING, !Theme.lightSurface());
         y += 14;
         for (int i = 1; i < lines.length; i++) {
             int ly = y + (i - 1) * lineH;
             if (ly + 8 > bodyLimit) break;
             int color = lines[i].isEmpty() ? Theme.C_FAINT : Theme.C_TEXT;
-            g.drawString(font, line(lines[i]), x, ly, color, !Theme.lightSurface());
+            g.text(font, line(lines[i]), x, ly, color, !Theme.lightSurface());
         }
     }
 }

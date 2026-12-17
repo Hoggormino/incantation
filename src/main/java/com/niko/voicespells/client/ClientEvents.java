@@ -6,7 +6,7 @@ import com.niko.voicespells.VoiceSpellsConfig;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? if forge {
 /*import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
@@ -15,10 +15,10 @@ import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.ModLoadingContext;
 *///?} else {
-import net.minecraft.client.gui.LayeredDraw;
+import net.neoforged.neoforge.client.gui.HudLayer;
 //?}
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 //? if forge {
 /*import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -32,40 +32,40 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
 //?}
-import org.lwjgl.glfw.GLFW;
 
 public final class ClientEvents {
 
+    private static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(
+        Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "main")
+    );
+
     private static final KeyMapping TOGGLE_LISTENING = new KeyMapping(
         "key.voicespells.toggle_listening",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_V,
-        "key.categories.voicespells"
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_V,
+        KEY_CATEGORY
     );
 
     private static final KeyMapping TOGGLE_HUD = new KeyMapping(
         "key.voicespells.toggle_hud",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_B,
-        "key.categories.voicespells"
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_B,
+        KEY_CATEGORY
     );
 
     /** Press to accept the most recent alias suggestion — opens AddAliasScreen pre-filled
      *  with the heard phrase + the suggested spell id, so it's a single keystroke + Enter. */
     private static final KeyMapping ACCEPT_SUGGESTION = new KeyMapping(
         "key.voicespells.accept_suggestion",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_Y,
-        "key.categories.voicespells"
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_Y,
+        KEY_CATEGORY
     );
 
     /** Quick-recast the most recently voice-cast spell. Lets the player chain a repeat cast
@@ -73,20 +73,18 @@ public final class ClientEvents {
      *  recognition latency would otherwise be a bottleneck. */
     private static final KeyMapping QUICK_RECAST = new KeyMapping(
         "key.voicespells.quick_recast",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_RIGHT_BRACKET,
-        "key.categories.voicespells"
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_RBRACKET,
+        KEY_CATEGORY
     );
 
     /** Push-to-talk, used only when gatingMode = HOLD_KEY. Held rather than toggled, so it is
      *  read directly from the key state each frame instead of via consumeClick(). */
     private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
         "key.voicespells.push_to_talk",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_GRAVE_ACCENT,
-        "key.categories.voicespells"
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_GRAVE,
+        KEY_CATEGORY
     );
 
     /** True while the push-to-talk key is physically down. */
@@ -227,6 +225,12 @@ public final class ClientEvents {
     }
 
     private static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.registerCategory(KEY_CATEGORY);
+        TOGGLE_LISTENING.setKeyConflictContext(KeyConflictContext.IN_GAME);
+        TOGGLE_HUD.setKeyConflictContext(KeyConflictContext.IN_GAME);
+        ACCEPT_SUGGESTION.setKeyConflictContext(KeyConflictContext.IN_GAME);
+        QUICK_RECAST.setKeyConflictContext(KeyConflictContext.IN_GAME);
+        PUSH_TO_TALK.setKeyConflictContext(KeyConflictContext.IN_GAME);
         event.register(TOGGLE_LISTENING);
         event.register(TOGGLE_HUD);
         event.register(ACCEPT_SUGGESTION);
@@ -242,13 +246,13 @@ public final class ClientEvents {
         event.registerAboveAll("voice_hud",           new HudOverlay());
         event.registerAboveAll("cast_vignette",       new CastingVignette());
 *///?} else {
-    private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+    private static void onRegisterGuiLayers(RegisterHudLayersEvent event) {
         event.registerAboveAll(
-            ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "voice_hud"),
+            Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "voice_hud"),
             new HudOverlay()
         );
         event.registerAboveAll(
-            ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_vignette"),
+            Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_vignette"),
             new CastingVignette()
         );
 //?}
@@ -336,7 +340,7 @@ public final class ClientEvents {
         // First-run wizard: pop once in-world, after the Vosk model has finished loading and
         // the player has been stable on no-screen for ~1.5s. Doing it in-game means the
         // audio meter and recognition feed actually work, which is the whole point.
-        if (!firstRunPopped && mc.screen == null
+        if (!firstRunPopped && mc.gui.screen() == null
                 && "READY".equals(VoiceController.statusLine())) {
             long nowMs = System.currentTimeMillis();
             if (firstRunEligibleSinceMs == 0L) {
@@ -349,33 +353,31 @@ public final class ClientEvents {
                     // be lost on a fast exit, so checking stats keeps the wizard from re-
                     // appearing in that case.
                     if (VoiceSpellsConfig.CLIENT.firstRun.get() && !VoiceStats.wizardSeen()) {
-                        mc.setScreen(new FirstRunScreen(null));
+                        mc.setScreenAndShow(new FirstRunScreen(null));
                     }
                 } catch (Throwable ignored) { /* config not ready — try again on next session */ }
             }
-        } else if (mc.screen != null) {
+        } else if (mc.gui.screen() != null) {
             // Player opened something — restart the settle timer when they close it.
             firstRunEligibleSinceMs = 0L;
         }
         while (TOGGLE_LISTENING.consumeClick()) {
             boolean on = VoiceController.toggleListening();
-            mc.player.displayClientMessage(
+            mc.player.sendOverlayMessage(
                 Component.translatable(on ? "text.voicespells.listening_on"
-                                          : "text.voicespells.listening_off"),
-                true);
+                                          : "text.voicespells.listening_off"));
         }
         while (TOGGLE_HUD.consumeClick()) {
             boolean on = VoiceController.toggleHud();
-            mc.player.displayClientMessage(
+            mc.player.sendOverlayMessage(
                 Component.translatable(on ? "text.voicespells.hud_on"
-                                          : "text.voicespells.hud_off"),
-                true);
+                                          : "text.voicespells.hud_off"));
         }
         while (QUICK_RECAST.consumeClick()) {
             String last = VoiceController.lastDispatchedSpellId();
             if (last == null || last.isEmpty()) {
-                mc.player.displayClientMessage(
-                    Component.translatable("voicespells.hud.no_recast"), true);
+                mc.player.sendOverlayMessage(
+                    Component.translatable("voicespells.hud.no_recast"));
             } else {
                 VoiceController.quickRecastLast();
             }
@@ -389,7 +391,7 @@ public final class ClientEvents {
                 continue;
             }
             // Open the alias editor pre-filled with the heard phrase + suggested spell id.
-            mc.setScreen(new AddAliasScreen(null, s.candidateSpellId().toString(), s.heardPhrase()));
+            mc.setScreenAndShow(new AddAliasScreen(null, s.candidateSpellId().toString(), s.heardPhrase()));
             VoiceController.clearSuggestion();
         }
     }
@@ -521,13 +523,13 @@ public final class ClientEvents {
      * at the top and bottom of the screen plus a corner glow. Disabled when no cast is in
      * flight so it never interferes with normal play.
      */
-    private static final class CastingVignette implements LayeredDraw.Layer {
+    private static final class CastingVignette implements HudLayer {
 //?}
         @Override
 //? if forge {
 /*        public void render(ForgeGui gui, GuiGraphics g, float partialTick, int screenWidth, int screenHeight) {
 *///?} else {
-        public void render(GuiGraphics g, net.minecraft.client.DeltaTracker delta) {
+        public void render(GuiGraphicsExtractor g) {
 //?}
             // Off by default. This effect was written early but never actually drew: the
             // reflection it depends on (IronsSpellsRefl.IS_CASTING) resolved against a
@@ -538,7 +540,7 @@ public final class ClientEvents {
             if (!VoiceSpellsConfig.cCastVignette) return;
             if (!isCasting()) return;
             Minecraft mc = Minecraft.getInstance();
-            if (mc.options.hideGui) return;
+            if (mc.gui.hud.isHidden()) return;
             int w = mc.getWindow().getGuiScaledWidth();
             int h = mc.getWindow().getGuiScaledHeight();
             float p = Theme.pulse(1800f); // 1.8s breath
@@ -590,7 +592,7 @@ public final class ClientEvents {
      * Chip frames use a one-pixel border drawn as two nested rects — cheap "rounded enough"
      * look that fits MC's pixel aesthetic without needing custom textures.
      */
-    private static final class HudOverlay implements LayeredDraw.Layer {
+    private static final class HudOverlay implements HudLayer {
 //?}
 
         /** How long a history chip stays on screen. Shared by the renderer and the slot
@@ -624,7 +626,7 @@ public final class ClientEvents {
          *   <li><b>listening</b> (bright, pulsing) — audio is passing the gate and reaching Vosk.</li>
          * </ul>
          */
-        private void drawMicChip(GuiGraphics g, Font font, int anchorX, int y, boolean isBottom) {
+        private void drawMicChip(GuiGraphicsExtractor g, Font font, int anchorX, int y, boolean isBottom) {
             boolean armed = VoiceController.isArmed();
             float level = VoiceController.audioLevel();
             boolean hot = armed && level > 0.02f;
@@ -682,7 +684,7 @@ public final class ClientEvents {
             }
 
             if (!tail.isEmpty()) {
-                g.drawString(font, tail, meterX + METER_W + 4,
+                g.text(font, tail, meterX + METER_W + 4,
                     chipY + (CHIP_H - font.lineHeight) / 2 + 1,
                     silent ? 0xFFFF6166 : 0xFFFFFFFF, true);
             }
@@ -692,15 +694,12 @@ public final class ClientEvents {
 //? if forge {
 /*        public void render(ForgeGui gui, GuiGraphics g, float partialTick, int screenWidth, int screenHeight) {
 *///?} else {
-        public void render(GuiGraphics g, net.minecraft.client.DeltaTracker delta) {
+        public void render(GuiGraphicsExtractor g) {
 //?}
             Minecraft mc = Minecraft.getInstance();
-            if (mc.options.hideGui || mc.player == null) return;
+            if (mc.gui.hud.isHidden() || mc.player == null) return;
             if (!VoiceController.isHudVisible()) return;
-            // Don't draw the toast while any screen is open (config menu, inventory, pause…).
-            // The HUD layer otherwise renders into the same pass behind the screen's dim
-            // backdrop, so the toast bleeds through the config panel.
-            if (mc.screen != null) return;
+            if (mc.gui.screen() != null) return;
 
             Font font = mc.font;
 
@@ -839,7 +838,7 @@ public final class ClientEvents {
             }
         }
 
-        private static void drawToastIfActive(GuiGraphics g, Font font, int anchorX, int anchorY) {
+        private static void drawToastIfActive(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY) {
             String spell = VoiceController.lastCastDisplay();
             long castTime = VoiceController.lastCastNanos();
             if (spell == null || spell.isEmpty() || castTime == 0L) return;
@@ -887,12 +886,12 @@ public final class ClientEvents {
             int color = withAlpha(schoolRgb, alpha * VoiceSpellsConfig.cOpacity);
             int textY = toastY + (CHIP_H - 8) / 2;
             int nameX = toastX + PAD_X;
-            g.drawString(font, Component.literal(name), nameX, textY, color, true);
+            g.text(font, Component.literal(name), nameX, textY, color, true);
             // The streak is secondary information and used to be drawn in the same weight and
             // hue as the spell name, so "Fireball x14" read as one four-word phrase. Muted, it
             // stops competing with the thing you actually want to read.
             if (!tally.isEmpty()) {
-                g.drawString(font, Component.literal(tally), nameX + font.width(name), textY,
+                g.text(font, Component.literal(tally), nameX + font.width(name), textY,
                     withAlpha(0xFFA0A0A0, alpha * VoiceSpellsConfig.cOpacity), true);
             }
         }
@@ -901,7 +900,7 @@ public final class ClientEvents {
          *  history is the same event as the cast toast, so we render indices 1..N-1 only.
          *  Each chip fades in/out on its own clock and lives longer than the main toast so a
          *  burst of casts visibly accumulates before settling back down. */
-        private static void drawHistoryStrip(GuiGraphics g, Font font, int anchorX, int anchorY,
+        private static void drawHistoryStrip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
                                               boolean isBottom) {
             java.util.List<VoiceController.HistoryEntry> history = VoiceController.spellHistory();
             if (history.size() <= 1) return;
@@ -936,26 +935,26 @@ public final class ClientEvents {
                 drawChip(g, toastX, toastY, toastW, CHIP_H, alpha);
                 int color = withAlpha(VoiceSpellsConfig.cTextMuted, alpha);
                 int textY = toastY + (CHIP_H - 8) / 2;
-                g.drawString(font, Component.literal(text), toastX + PAD_X, textY, color, true);
+                g.text(font, Component.literal(text), toastX + PAD_X, textY, color, true);
             }
         }
 
         /** Always-show-heard chip — quiet, persistent display of the last heard phrase.
          *  Used for tuning recognition; doesn't fade like the toast / miss / suggestion chips. */
-        private static void drawHeardChip(GuiGraphics g, Font font, int anchorX, int anchorY,
-                                           String heard) {
+        private static void drawHeardChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
+                                          String heard) {
             String text = "» " + (heard.length() > 28 ? heard.substring(0, 27) + "…" : heard);
             int toastW = PAD_X + font.width(text) + PAD_X;
             int x = alignX(anchorX, toastW);
             drawChip(g, x, anchorY, toastW, CHIP_H, 0.55f);
             int color = withAlpha(VoiceSpellsConfig.cTextMuted, 0.85f);
             int textY = anchorY + (CHIP_H - 8) / 2;
-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
+            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
         }
 
         /** "Did you mean X?" alias-suggestion chip — appears after a near-miss recognition,
          *  fades in/out, and tells the player which key to press to add the alias. */
-        private static void drawAliasSuggestionChip(GuiGraphics g, Font font, int anchorX, int anchorY,
+        private static void drawAliasSuggestionChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
                                                      VoiceController.AliasSuggestion s, long elapsed) {
             long lifetime = VoiceController.SUGGESTION_LIFETIME_NANOS;
             float alpha;
@@ -972,7 +971,7 @@ public final class ClientEvents {
             // Bright accent text — this is actionable, treat it differently from a miss toast.
             int color = withAlpha(Theme.C_HL, alpha);
             int textY = anchorY + (CHIP_H - 8) / 2;
-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
+            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
         }
 
         /** Persistent chip while a spell is queued — gives the player visible confirmation
@@ -991,7 +990,7 @@ public final class ClientEvents {
          *
          * @return true if it drew, so the caller knows whether the slot is occupied.
          */
-        private static boolean drawCooldownChipIfActive(GuiGraphics g, Font font,
+        private static boolean drawCooldownChipIfActive(GuiGraphicsExtractor g, Font font,
                                                         int anchorX, int anchorY) {
             if (!VoiceSpellsConfig.cCastCooldownChip) return false;
             String spellId = VoiceController.lastDispatchedSpellId();
@@ -1051,17 +1050,17 @@ public final class ClientEvents {
             // the number is the detail - and because the bar behind it already carries the same
             // information for anyone who is only glancing.
             int textY = anchorY + (CHIP_H - 8) / 2;
-            g.drawString(font, Component.literal(body), x + PAD_X, textY,
+            g.text(font, Component.literal(body), x + PAD_X, textY,
                 withAlpha(VoiceSpellsConfig.cTextToast, 0.95f), true);
             // Right-aligned inside that reserved slot, so the number's right edge stays put
             // and only the digits change.
-            g.drawString(font, Component.literal(pct),
+            g.text(font, Component.literal(pct),
                 x + chipW - PAD_X - font.width(pct), textY,
                 withAlpha(VoiceSpellsConfig.cTextToast, 0.6f), true);
             return true;
         }
 
-        private static void drawQueuedChip(GuiGraphics g, Font font, int anchorX, int anchorY,
+        private static void drawQueuedChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
                                             String name) {
             String body = VoiceSpellsConfig.cStreamerMode ? obscure(name) : name;
             int extra = Math.max(0, VoiceController.queuedCount() - 1);
@@ -1071,12 +1070,12 @@ public final class ClientEvents {
             drawChip(g, x, anchorY, toastW, CHIP_H, 0.75f);
             int color = withAlpha(VoiceSpellsConfig.cTextToast, 0.85f);
             int textY = anchorY + (CHIP_H - 8) / 2;
-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
+            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
         }
 
         /** @return true only if a toast was actually drawn, so the caller knows whether the slot
          *  it reserved is occupied. False for the whole span between misses — nearly always. */
-        private static boolean drawMissToastIfActive(GuiGraphics g, Font font, int anchorX, int anchorY) {
+        private static boolean drawMissToastIfActive(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY) {
             String heard = VoiceController.lastMissText();
             long t = VoiceController.lastMissNanos();
             if (heard == null || heard.isEmpty() || t == 0L) return false;
@@ -1099,7 +1098,7 @@ public final class ClientEvents {
             int x = alignX(anchorX, toastW);
             drawChip(g, x, anchorY, toastW, CHIP_H, alpha * 0.85f);
             int color = withAlpha(VoiceSpellsConfig.cTextMuted, alpha);
-            g.drawString(font, Component.literal(text), x + PAD_X,
+            g.text(font, Component.literal(text), x + PAD_X,
                 anchorY + (CHIP_H - 8) / 2, color, true);
             return true;
         }
@@ -1110,7 +1109,7 @@ public final class ClientEvents {
         private static final int CHIP_BG_DEFAULT     = 0xC0101014;
         private static final int CHIP_BORDER_DEFAULT = 0x66FFFFFF;
 
-        private static void drawChip(GuiGraphics g, int x, int y, int w, int h, float alpha) {
+        private static void drawChip(GuiGraphicsExtractor g, int x, int y, int w, int h, float alpha) {
             // A fully transparent colour means "unset", not "draw an invisible chip".
             //
             // Both hud colour keys ship as "00000000", so on every install nobody had edited,
